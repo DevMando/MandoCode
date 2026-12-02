@@ -470,7 +470,7 @@ public sealed class AcpAgentRuntime : IAcpAgentRuntime
     }
 }
 
-/// <summary>Turns protocol and launch failures into the messages the user sees (see the error table in docs/acp.md).</summary>
+/// <summary>Turns protocol and launch failures into the messages the user sees.</summary>
 public static class AcpErrorMessages
 {
     public const string RestartHint = "Use /agent-acp restart to try again.";
@@ -561,7 +561,7 @@ public static class AcpErrorMessages
     }
 
     /// <summary>
-    /// A cautious guess: the real error Claude Code gives when it is not signed in is not known yet (see docs/acp.md),
+    /// A cautious guess: the real error Claude Code gives when it is not signed in is not known yet,
     /// so anything that merely reads like an authentication failure gets the sign-in hint, worded as a possibility.
     /// </summary>
     public static bool LooksLikeAuthProblem(JsonRpcException exception)
