@@ -19,7 +19,7 @@ public static class AcpConnectionProbe
     public const int ExitUsage = 2;
     public const int ExitDeclined = 3;
 
-    public const string NotAcpHint = "This program may not speak ACP; use an ACP adapter (see docs/acp.md).";
+    public const string NotAcpHint = "This program may not speak ACP; use an ACP adapter (see External agents (ACP) in the README).";
 
     public const string DefaultAuthHint = "Sign in with the agent's own tooling (for Claude Code: `claude auth login`), then try again.";
 

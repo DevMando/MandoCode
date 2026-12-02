@@ -285,7 +285,7 @@ public sealed class AcpAgentCommands
         if (tokens.Count == 1 && tokens[0].Equals("claude", StringComparison.OrdinalIgnoreCase))
         {
             // No preset: the adapter package, its pinned version and the way it finds the Claude Code binary
-            // have not been validated against a real install yet (see docs/acp.md), so none is invented here.
+            // have not been validated against a real install yet, so none is invented here.
             output.WriteLine("There is no built-in setup for Claude Code yet.");
             output.WriteLine("Install an ACP adapter yourself (a pinned version, no npx) and add it with its real path:");
             output.WriteLine(@"  /agent-acp add claude node ""<absolute path to the installed adapter>\dist\index.js""");
