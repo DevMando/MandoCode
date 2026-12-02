@@ -48,8 +48,9 @@ internal sealed class MockAgent
     private string _mode = "default";
 
     // config-options / sessions / load-only
-    private bool Config => _scenario is "config-options" or "sessions" or "load-only";
-    private bool Sessions => _scenario is "sessions" or "load-only";
+    private bool CanResumeSessions => _scenario is "sessions" or "sessions-cross-folder";
+    private bool Config => CanResumeSessions || _scenario is "config-options" or "load-only";
+    private bool Sessions => CanResumeSessions || _scenario == "load-only";
     private readonly Dictionary<string, string> _values = new() { ["mode"] = "default", ["model"] = "model-a", ["effort"] = "medium" };
     private readonly List<string> _closed = [];
     private readonly object _storeGate = new();
@@ -227,7 +228,7 @@ internal sealed class MockAgent
                     {
                         ["loadSession"] = Sessions,
                         ["promptCapabilities"] = new JsonObject { ["image"] = false, ["audio"] = false, ["embeddedContext"] = true },
-                        ["sessionCapabilities"] = _scenario == "sessions"
+                        ["sessionCapabilities"] = CanResumeSessions
                             ? new JsonObject { ["list"] = new JsonObject(), ["resume"] = new JsonObject(), ["close"] = new JsonObject() }
                             : null,
                     },
@@ -306,7 +307,7 @@ internal sealed class MockAgent
                 break;
             }
 
-            case "session/list" when _scenario == "sessions":
+            case "session/list" when CanResumeSessions:
             {
                 var cwd = message["params"]?["cwd"]?.GetValue<string>();
                 var sessions = new JsonArray();
@@ -316,18 +317,20 @@ internal sealed class MockAgent
                 break;
             }
 
-            case "session/resume" when _scenario == "sessions":
+            case "session/resume" when CanResumeSessions:
             case "session/load" when Sessions:
             {
                 var wanted = message["params"]?["sessionId"]?.GetValue<string>() ?? "";
                 var cwd = message["params"]?["cwd"]?.GetValue<string>() ?? "";
                 var store = LoadStore();
-                if (!store.TryGetValue(wanted, out var known) || known.Cwd != cwd)
+                if (!store.TryGetValue(wanted, out var known) || (known.Cwd != cwd && _scenario != "sessions-cross-folder"))
                 {
                     Error(id, -32002, "Session not found: " + wanted);
                     break;
                 }
 
+                known.Cwd = cwd;
+                SaveStore(store);
                 _sessionId = wanted;
                 if (method == "session/load")
                 {
@@ -343,7 +346,7 @@ internal sealed class MockAgent
                 break;
             }
 
-            case "session/close" when _scenario == "sessions":
+            case "session/close" when CanResumeSessions:
                 _closed.Add(message["params"]?["sessionId"]?.GetValue<string>() ?? "");
                 Reply(id, new JsonObject());
                 break;

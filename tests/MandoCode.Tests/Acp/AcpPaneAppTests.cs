@@ -352,33 +352,143 @@ public class AcpPaneAppTests
     // ─────────── folder changes ───────────
 
     [Fact]
-    public async Task ChangeDirectory_Confirmed_ChangesTheFolder_RestartsTheAgent_AndDropsTheAcpConversation()
+    public async Task ChangeDirectory_ImmediatelyRestartsOnlyThisAgent_AndRetainsTheTranscript()
     {
         await using var h = Harness.Create();
         var target = Path.Combine(h.Folder, "next");
         Directory.CreateDirectory(target);
         h.AcpMessages.Add(new ChatMsg { Role = "user", Text = "old acp" });
+        h.Runtime.Support = new AcpSessionSupport(false, true, true, false);
+        var other = h.Pane.Workspace.Add(acpAgent: "other");
+        var otherRuntime = new FakeRuntime();
+        other.Services.GetRequiredService<AcpRuntimeHolder>().Runtime = otherRuntime;
 
         var run = h.Run("/change-directory " + target);
-        await h.AnswerMenuAsync("Change folder and restart the agent");
         await run;
 
+        Assert.False(h.Menu.IsActive);
+        Assert.DoesNotContain("Switch this agent", h.Output);
         Assert.True(AcpPaths.SameFolder(target, h.Root.ProjectRoot));
-        Assert.Empty(h.AcpMessages);
+        Assert.Equal("old acp", Assert.Single(h.AcpMessages).Text);
+        Assert.False(otherRuntime.Disposed);
+        Assert.True(AcpPaths.SameFolder(h.Folder, other.Services.GetRequiredService<ProjectRootAccessor>().ProjectRoot));
+        Assert.Equal(h.Runtime.SessionId, Field<AcpFolderChangeContext>(h.App, "_acpFolderChange").Resume!.SessionId);
         Assert.True(h.Runtime.Disposed);   // the old agent process ended; a new one starts in the new folder
-        Assert.Contains("restarts there with a new conversation", h.Output);
+        Assert.Contains("No ACP agent named", h.Output);
+    }
+
+    private static Task CompleteFolderChange(Harness h, AcpFolderChangeContext change)
+    {
+        SetField(h.App, "_acpFolderChange", change);
+        return (Task)typeof(App).GetMethod("CompleteAcpFolderChangeAsync", BindingFlags.Instance | BindingFlags.NonPublic)!
+            .Invoke(h.App, [h.Runtime, change])!;
+    }
+
+    [Theory]
+    [InlineData(AcpSessionOrigin.Resumed)]
+    [InlineData(AcpSessionOrigin.Loaded)]
+    public async Task ContinuedFolderSessionKeepsExistingHistoryWithoutReplayDuplicates(AcpSessionOrigin origin)
+    {
+        await using var h = Harness.Create();
+        h.AcpMessages.Add(new ChatMsg { Role = "user", Text = "existing history" });
+        h.Runtime.SessionOrigin = origin;
+        await CompleteFolderChange(h, new AcpFolderChangeContext("old-folder", h.Folder, "session-1", h.AcpMessages));
+        Assert.Single(h.AcpMessages);
+        Assert.False(h.Menu.IsActive);
+        Assert.Contains($"Changed directory to {h.Folder}", h.Output);
+        Assert.Contains("Switching to the new project — this conversation is kept.", h.Output);
+        Assert.DoesNotContain("Before your next request", h.Output);
+        Assert.Contains("old-folder", Field<string>(h.App, "_pendingAcpProjectNotice"));
+        Assert.Null(Field<AcpFolderChangeContext?>(h.App, "_acpFolderChange"));
+    }
+
+    [Theory]
+    [InlineData("Carry recent context", true)]
+    [InlineData("Start fresh", false)]
+    [InlineData(null, false)]
+    public async Task FreshFolderSessionOffersOptionalContextWithoutClearingVisibleHistory(string? answer, bool carries)
+    {
+        await using var h = Harness.Create();
+        h.AcpMessages.Add(new ChatMsg { Role = "user", Text = "prior project topic" });
+        var run = CompleteFolderChange(h, new AcpFolderChangeContext("old-folder", h.Folder, null, h.AcpMessages));
+        await h.AnswerMenuAsync(answer!);
+        await run;
+        var note = Field<string>(h.App, "_pendingAcpProjectNotice");
+        Assert.Equal(carries, note.Contains("prior project topic"));
+        Assert.Contains("Re-read files", note);
+        Assert.Single(h.AcpMessages);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task FolderRestartIsCompactButInitialConnectionKeepsItsCard(bool compact)
+    {
+        await using var h = Harness.Create();
+        var type = typeof(App).GetNestedType("StartupSink", BindingFlags.NonPublic)!;
+        var sink = (IAcpStartupSink)Activator.CreateInstance(type, h.App, "claude", compact)!;
+        sink.Connecting("claude");
+        sink.Connected("Claude", ["important warning"]);
+        Assert.Equal(!compact, h.Output.Contains("Connected"));
+        Assert.Equal(!compact, h.Output.Contains("Connecting to"));
+        Assert.Contains("important warning", h.Output);
     }
 
     [Fact]
-    public async Task ChangeDirectory_Declined_KeepsTheFolderAndTheAgent()
+    public async Task ProjectNoticeIsSentOnceBeforeOriginalCommandAndImagePrompt()
+    {
+        await using var h = Harness.Create();
+        h.Runtime.SessionOrigin = AcpSessionOrigin.Resumed;
+        h.Runtime.PromptCapabilities.Image = true;
+        await CompleteFolderChange(h, new AcpFolderChangeContext("old-folder", h.Folder, "id", []));
+        h.Runtime.Succeed(StopReasons.EndTurn);
+        var png = new byte[] { 137, 80, 78, 71, 13, 10, 26, 10, 1 };
+        var reference = h.Pane.Services.GetRequiredService<ClipboardImageStore>().Add(png);
+        var command = "/review KeepCase @" + reference;
+        await (Task)typeof(App).GetMethod("ProcessAcpRequestAsync", BindingFlags.Instance | BindingFlags.NonPublic)!
+            .Invoke(h.App, [command])!;
+        Assert.Equal(2, h.Runtime.Prompts.Count);
+        Assert.Contains("Project folder changed", Assert.IsType<TextContent>(Assert.Single(h.Runtime.Prompts[0])).Text);
+        Assert.Equal(command, Assert.IsType<TextContent>(h.Runtime.Prompts[1][0]).Text);
+        Assert.Equal(png, Convert.FromBase64String(Assert.Single(h.Runtime.Prompts[1].OfType<ImageContent>()).Data));
+        Assert.Null(Field<string?>(h.App, "_pendingAcpProjectNotice"));
+        await (Task)typeof(App).GetMethod("ProcessAcpRequestAsync", BindingFlags.Instance | BindingFlags.NonPublic)!
+            .Invoke(h.App, ["next request"])!;
+        Assert.Equal(3, h.Runtime.Prompts.Count);
+    }
+
+    [Fact]
+    public async Task CancelledProjectUpdateKeepsNoticeAndDoesNotSendOriginalRequest()
+    {
+        await using var h = Harness.Create();
+        SetField(h.App, "_pendingAcpProjectNotice", "project update");
+        h.Runtime.Succeed(StopReasons.Cancelled);
+        await (Task)typeof(App).GetMethod("ProcessAcpRequestAsync", BindingFlags.Instance | BindingFlags.NonPublic)!
+            .Invoke(h.App, ["do work"])!;
+        Assert.Single(h.Runtime.Prompts);
+        Assert.Equal("project update", Field<string>(h.App, "_pendingAcpProjectNotice"));
+        Assert.Contains("Your request was not sent", h.Output);
+    }
+
+    [Fact]
+    public async Task ClearDiscardsAnyPendingFolderNoticeOrHandoff()
+    {
+        await using var h = Harness.Create();
+        SetField(h.App, "_pendingAcpProjectNotice", "old project context");
+        SetField(h.App, "_acpFolderChange", new AcpFolderChangeContext("old", h.Folder, "id", []));
+        await h.Run("/clear");
+        Assert.Null(Field<string?>(h.App, "_pendingAcpProjectNotice"));
+        Assert.Null(Field<AcpFolderChangeContext?>(h.App, "_acpFolderChange"));
+    }
+
+    [Fact]
+    public async Task ChangeDirectory_InvalidTarget_KeepsTheFolderAndTheAgent()
     {
         await using var h = Harness.Create();
         var target = Path.Combine(h.Folder, "next");
-        Directory.CreateDirectory(target);
         h.AcpMessages.Add(new ChatMsg { Role = "user", Text = "old acp" });
 
         var run = h.Run("/change-directory " + target);
-        await h.AnswerMenuAsync("Cancel");
         await run;
 
         Assert.True(AcpPaths.SameFolder(h.Folder, h.Root.ProjectRoot));
@@ -407,7 +517,6 @@ public class AcpPaneAppTests
         Directory.CreateDirectory(target);
 
         var run = h.Shell(line);
-        await h.AnswerMenuAsync("Change folder and restart the agent");
         await run;
 
         Assert.True(AcpPaths.SameFolder(target, h.Root.ProjectRoot));

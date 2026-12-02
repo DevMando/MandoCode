@@ -205,6 +205,25 @@ public class AcpSessionTests : IDisposable
         Assert.Contains(runtime.StartupWarnings, w => w.Contains("previous session"));
     }
 
+    [Theory]
+    [InlineData("sessions-cross-folder", true)]
+    [InlineData("sessions", false)]
+    public async Task FolderRestartContinuesOnlyWhenTheAdapterAcceptsTheNewFolder(string scenario, bool accepts)
+    {
+        var first = await ConnectedAsync(Runtime(scenario));
+        var id = first.SessionId!;
+        await ReplyAsync(first, "earlier conversation").Within(20);
+        await first.DisposeAsync();
+        var target = Path.Combine(_work, "new-project");
+        Directory.CreateDirectory(target);
+        var restarted = await ConnectedAsync(Runtime(scenario, new AcpResumeRequest(id), folder: target));
+        Assert.Equal(accepts ? AcpSessionOrigin.Resumed : AcpSessionOrigin.New, restarted.SessionOrigin);
+        Assert.Equal(accepts, restarted.SessionId == id);
+        var listed = await restarted.ListSessionsAsync(CancellationToken.None).Within(20);
+        Assert.Contains(listed, session => session.SessionId == restarted.SessionId && AcpPaths.SameFolder(session.Cwd, target));
+        Assert.Equal("echo: new work", await ReplyAsync(restarted, "new work").Within(20));
+    }
+
     [Fact]
     public async Task ASessionOfAnotherFolder_IsNotResumed()
     {

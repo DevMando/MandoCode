@@ -9,8 +9,6 @@ namespace MandoCode.Components;
 // The decisions (what the agent offers, how a choice is matched) live in Services/Acp.
 public partial class App
 {
-    private const string ChangeFolderLabel = "Change folder and restart the agent";
-    private const string KeepFolderLabel = "Cancel";
 
     private AcpSessionStore? _acpSessionStore;
     private AcpHistoryCollector? _acpHistory;
@@ -112,6 +110,8 @@ public partial class App
             return;
         }
 
+        _acpFolderChange = null;
+        _pendingAcpProjectNotice = null;
         _acpMessages.Clear();
         _lastCompletedReply = null;
         _lastRequestError = null;
@@ -123,13 +123,13 @@ public partial class App
 
     /// <summary>
     /// <c>/change-directory</c> and <c>!cd</c> in an ACP pane. The folder belongs to this pane only, but the agent
-    /// was started in the old one, so the change restarts it (a new process and session) after the user agrees.
+    /// was started in the old one, so the change restarts it and tries to continue its session when the user selects a folder.
     /// </summary>
     private async Task ChangeAcpFolderAsync(string arguments)
     {
-        if (HasActiveWork)
+        if (HasActiveWork || _acpStart?.IsCompleted == false)
         {
-            Say(BusyMessage);
+            Say("Wait for this ACP agent to finish its request or startup before changing folders.");
             return;
         }
 
@@ -158,22 +158,45 @@ public partial class App
             return;
         }
 
-        var answer = await AcpChoices.ChooseAsync(
-            $"Change this pane's folder to {directory}? The ACP agent restarts there and the ACP conversation is lost; the native conversation is not affected.",
-            [new AcpChoice(ChangeFolderLabel, Color.Green), new AcpChoice(KeepFolderLabel, new Color(255, 200, 80))]);
-        if (answer != ChangeFolderLabel)
+        if (HasActiveWork || _acpStart?.IsCompleted == false)
         {
-            Say("Folder not changed.", Color.Grey);
+            Say("Wait for this ACP agent to finish before changing folders.");
             return;
         }
-
-        Shell.ChangeDirectory(directory);
-        _acpMessages.Clear();
-        _lastCompletedReply = null;
+        var previousFolder = ProjectRoot.ProjectRoot;
+        _acpFolderChange = new AcpFolderChangeContext(previousFolder, directory,
+            _acp is { Support.CanContinue: true, SessionId: not null } runtime ? runtime.SessionId : _acpFolderChange?.Resume?.SessionId,
+            _acpMessages, _pendingAcpProjectNotice);
+        if (Pane is not null) Pane.AcpResume = false;
         _lastRequestError = null;
-        Say($"── Folder changed to {directory}. The ACP agent restarts there with a new conversation. ──", Color.Grey);
-        await RestartAcpAsync();
-            }
+        try { await RestartAcpAsync(directory); }
+        catch (Exception ex) when (ex is IOException or ArgumentException or UnauthorizedAccessException or NotSupportedException)
+        {
+            if (!AcpPaths.SameFolder(ProjectRoot.ProjectRoot, directory)) _acpFolderChange = null;
+            Say($"Could not change the ACP project folder: {ex.Message} {AcpErrorMessages.RestartHint}", Color.Red);
+        }
+    }
+
+    private async Task CompleteAcpFolderChangeAsync(IAcpAgentRuntime runtime, AcpFolderChangeContext change)
+    {
+        if (!ReferenceEquals(_acpFolderChange, change) || !ReferenceEquals(_acp, runtime)) return;
+        var continued = runtime.SessionOrigin is AcpSessionOrigin.Resumed or AcpSessionOrigin.Loaded;
+        var carry = false;
+        if (!continued && change.HasRecentContext)
+        {
+            Spinner.Stop();
+            var answer = await AcpChoices.ChooseAsync(
+                "The agent started a fresh session in the new folder. Keep recent conversation context? The transcript remains visible either way; attachments are not transferred.",
+                [new AcpChoice("Carry recent context", Color.Green), new AcpChoice("Start fresh", new Color(255, 200, 80))]);
+            carry = answer == "Carry recent context";
+        }
+        if (!ReferenceEquals(_acpFolderChange, change) || !ReferenceEquals(_acp, runtime)) return;
+        _pendingAcpProjectNotice = change.BuildNotice(continued, carry);
+        _acpFolderChange = null;
+        _acpHistory = null;
+        TuiConsole.WriteLine($"Changed directory to {change.NewFolder}");
+        TuiConsole.WriteLine("Switching to the new project — this conversation is kept.");
+    }
 
     /// <summary>A shell line typed in the prompt (<c>!cmd</c>, <c>/command cmd</c>): a folder change in an ACP pane goes through the folder flow.</summary>
     private async Task RunShellLineAsync(string command)

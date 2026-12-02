@@ -20,6 +20,8 @@ public partial class App
     private AcpTranscriptAdapter? _acpTranscript;
     private AcpToolActivityStore? _acpTools;
     private CancellationTokenSource? _acpStartCts;
+    private AcpFolderChangeContext? _acpFolderChange;
+    private string? _pendingAcpProjectNotice;
 
     private bool IsAcpPane => Pane?.Runtime == AgentRuntime.Acp;
 
@@ -46,19 +48,22 @@ public partial class App
         await InvokeAsync(StateHasChanged);
     }
 
-    private sealed class StartupSink(App app, string name) : IAcpStartupSink
+    private sealed class StartupSink(App app, string name, bool compact = false) : IAcpStartupSink
     {
         public void Connecting(string agentName)
         {
             app.Spinner.Start($"Connecting to {name}...");
-            Print(new Text($"Connecting to {name}… You can type while the agent starts.", new Style(Color.Grey)));
+            if (!compact) Print(new Text($"Connecting to {name}… You can type while the agent starts.", new Style(Color.Grey)));
         }
 
         public void Connected(string description, IReadOnlyList<string> warnings)
         {
             app.Spinner.Stop();
-            if (app._acp is { } runtime) Print(AcpConnectionCard.Build(runtime));
-            else TuiConsole.WriteLine($"Connected to {description}.");
+            if (!compact)
+            {
+                if (app._acp is { } runtime) Print(AcpConnectionCard.Build(runtime));
+                else TuiConsole.WriteLine($"Connected to {description}.");
+            }
             foreach (var warning in warnings)
                 Print(new Text("Warning: " + warning, new Style(Color.Yellow)));
         }
@@ -80,8 +85,10 @@ public partial class App
             return false;
         }
 
-        var resume = TakeResumeRequest();
-        _acpHistory = resume is null ? null : new AcpHistoryCollector();
+        var folderChange = _acpFolderChange;
+        var resume = folderChange is null ? TakeResumeRequest() : folderChange.Resume;
+        // The visible transcript already contains these messages during a folder change; don't replay them twice.
+        _acpHistory = resume is null || folderChange is not null ? null : new AcpHistoryCollector();
         var runtime = new AcpAgentRuntime(
             name, entry, ProjectRoot.ProjectRoot,
             new AcpAgentLauncher(new FileTrustStore()),
@@ -111,9 +118,12 @@ public partial class App
         UpdateAcpHeader();
         try
         {
-            var started = await AcpPaneStartup.RunAsync(runtime, new StartupSink(this, name), _acpStartCts.Token);
-            if (started)
-                AnnounceSession(runtime);
+            var started = await AcpPaneStartup.RunAsync(runtime, new StartupSink(this, name, compact: folderChange is not null), _acpStartCts.Token);
+            if (started && ReferenceEquals(_acp, runtime))
+            {
+                if (folderChange is not null) await CompleteAcpFolderChangeAsync(runtime, folderChange);
+                else AnnounceSession(runtime);
+            }
             return started;
         }
         finally
@@ -238,6 +248,8 @@ public partial class App
         }
 
         AcpPaneMode.Enter(Pane, agentName, resume);
+        _acpFolderChange = null;
+        _pendingAcpProjectNotice = null;
         _acpMessages.Clear();
         Print(new Text(AcpPaneMode.EnterMessage(agentName, resume), new Style(Color.Grey)));
 
@@ -260,6 +272,8 @@ public partial class App
 
         await TearDownAcpAsync();
         await AcpPaneMode.LeaveAsync(Pane);
+        _acpFolderChange = null;
+        _pendingAcpProjectNotice = null;
         _acpMessages.Clear();
         Print(new Text("── Back to the native agent (the ACP conversation is not shared with it). ──", new Style(Color.Grey)));
 
@@ -274,7 +288,7 @@ public partial class App
         return null;
     }
 
-    private async Task RestartAcpAsync()
+    private async Task RestartAcpAsync(string? projectDirectory = null)
     {
         try { _acpStartCts?.Cancel(); } catch (ObjectDisposedException) { }
         var old = _acp;
@@ -286,6 +300,7 @@ public partial class App
             await old.DisposeAsync();
         }
 
+        if (projectDirectory is not null) Shell.ChangeDirectory(projectDirectory);
         var start = StartAcpRuntimeAsync();
         _acpStart = start;
         await start;
@@ -327,8 +342,22 @@ public partial class App
 
             Spinner.Start("Thinking...");
             var driver = new AcpTurnDriver(new PaneSink(this), AcpEntry, _acpTranscript);
-            var outcome = await driver.RunAsync(_acp, AcpPromptBuilder.Build(input, ProjectRoot.ProjectRoot,
-                Pane?.Services.GetService<ClipboardImageStore>(), _acp.PromptCapabilities.Image), token);
+            var prompt = AcpPromptBuilder.Build(input, ProjectRoot.ProjectRoot,
+                Pane?.Services.GetService<ClipboardImageStore>(), _acp.PromptCapabilities.Image);
+            if (_pendingAcpProjectNotice is { } notice)
+            {
+                Spinner.Start("Updating project context...");
+                var contextDriver = new AcpTurnDriver(new AcpContextUpdateSink(new PaneSink(this)), AcpEntry, _acpTranscript);
+                var update = await contextDriver.RunAsync(_acp, [new MandoCode.Acp.Protocol.TextContent(notice)], token);
+                if (update.Error is not null || update.Cancelled || token.IsCancellationRequested)
+                {
+                    _lastRequestError = update.Error ?? "Project-context update was cancelled.";
+                    Say("Project update failed. Your request was not sent; send it again to retry.");
+                    return;
+                }
+                _pendingAcpProjectNotice = null;
+            }
+            var outcome = await driver.RunAsync(_acp, prompt, token);
 
             _lastRequestError = outcome.Error;
             if (outcome.ReplyText.Length > 0)

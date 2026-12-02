@@ -48,7 +48,7 @@ entry path with `node`. The live validation below was performed on Windows only.
 - `/clear` starts another ACP conversation and preserves the native MandoCode conversation.
 - `/copy` and `/copy-code` read the ACP conversation's last reply.
 - `/agent-acp stop` returns to the native conversation.
-- Folder changes follow the normal ACP restart and confirmation flow.
+- Folder changes restart only that ACP pane, retain its transcript, and try to continue its session. If cross-folder continuation is unavailable, choose whether to carry recent text context into a fresh session. A project-change note precedes the next request.
 
 Capability handling remains shared with other ACP agents. This setup does not add native
 agent mentions, context handoff, or the proposed MandoCode MCP bridge.

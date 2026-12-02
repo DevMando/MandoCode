@@ -216,11 +216,34 @@ The available names depend on the agent.
 
 ### Changing the folder
 
-The folder belongs to the pane (each pane has its own `ProjectRootAccessor`), not to the application. The agent was
-started in the old folder, so `/change-directory`, Alt+D, the Change Directory button and `!cd` / `! cd` ask first:
-"the ACP agent restarts there and the ACP conversation is lost", then restart the agent (new process, new session,
-file access rooted in the new folder). The trust hash does not contain the folder, so there is no new trust question.
-`chdir`, `pushd`, `Set-Location` and `sl` only run in a child process and never changed the folder.
+The folder belongs to the pane (each pane has its own `ProjectRootAccessor`), not to the application.
+`/change-directory`, Alt+D, the Change Directory button, and `!cd` / `! cd` switch folders directly and restart **only that pane's ACP agent**, without an extra confirmation.
+Other panes keep their folders, sessions, and conversations. Dismissing the folder picker leaves the selected pane unchanged.
+
+The visible transcript is retained. Folder changes use the same wording as native conversations:
+“Changed directory to …” and “Switching to the new project — this conversation is kept.”
+Folder restarts use transient progress instead of repeating the connection card. The old process ends before the pane's folder and
+filesystem access root change. MandoCode then attempts to continue the current session using the adapter's supported
+`session/resume` or `session/load` with the new folder. Cross-folder continuation depends on the adapter; an accepted
+continuation keeps agent memory, and history replay is not duplicated in the retained transcript.
+
+If the adapter starts a fresh session, the pane says so and offers **Carry recent context** or **Start fresh**. The first
+option transfers a bounded text excerpt (up to eight recent user/assistant messages and 12,000 characters), not a full
+session restoration or a model-generated summary. Attachments are not transferred. Start fresh or Escape declines the
+handoff; the earlier transcript remains available for reference either way.
+
+Before the next user request, MandoCode sends a separate project-context update naming the old and new folders and
+asking the agent to re-read files, avoid old path assumptions, and wait for the user's next instruction. A chosen
+handoff is included in that update. The internal acknowledgment is hidden; errors, warnings, and actual tool activity remain visible. The original user prompt follows unchanged, including slash commands and images.
+If the update fails or is cancelled, the user request is not sent and the update remains pending for retry. The update
+is guidance to the agent, not a filesystem-access restriction.
+
+A failed startup retains the transcript and continuation attempt for `/agent-acp restart`. `/clear` discards any pending
+handoff or project note as well as clearing the ACP conversation. Returning to the native agent or switching ACP agents
+also discards the pending context. Normal explicit `--resume` behavior is unchanged.
+
+The trust hash does not contain the folder, so an unchanged launch command needs no new trust question. `chdir`, `pushd`,
+`Set-Location`, and `sl` run only in a child shell process and do not change the pane's project folder.
 
 ### Sessions
 
