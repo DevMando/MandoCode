@@ -113,6 +113,8 @@ public partial class App
         _acpFolderChange = null;
         _pendingAcpProjectNotice = null;
         _acpMessages.Clear();
+        Snapshots.ClearImports();
+        Snapshots.ClearPending();
         _lastCompletedReply = null;
         _lastRequestError = null;
         _acpTranscript?.Reset();

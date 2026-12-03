@@ -86,7 +86,8 @@
                 <ContextSnapshotsPanel
                     Context="@(SnapshotContext!)"
                     Endpoint="@OllamaEndpoint"
-                    CurrentModel="@(SettingsConfig!.GetEffectiveModelName())"
+                    CurrentModel="@(SnapshotModel ?? SettingsConfig!.GetEffectiveModelName())"
+                    Summarize="SnapshotSummarizer"
                     StartCreating="SnapshotCreate"
                     SwitchOffer="SnapshotOffer"
                     Width="@BrowserWidth"
@@ -180,6 +181,8 @@
     [Parameter] public bool SnapshotCreate { get; set; }
     [Parameter] public bool SnapshotOffer { get; set; }
     [Parameter] public SnapshotContext? SnapshotContext { get; set; }
+    [Parameter] public Func<PendingContextSnapshot, CancellationToken, Task<string>>? SnapshotSummarizer { get; set; }
+    [Parameter] public string? SnapshotModel { get; set; }
     [Parameter] public EventCallback OnSnapshotsClose { get; set; }
     [Parameter] public EventCallback OnSnapshotCapture { get; set; }
     [Parameter] public EventCallback OnSnapshotKeepMemory { get; set; }

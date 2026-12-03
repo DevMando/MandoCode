@@ -21,6 +21,8 @@
     OnSnapshotsClose="CloseSnapshots"
     OnSnapshotCapture="CaptureSnapshot"
     OnSnapshotKeepMemory="KeepSnapshotMemory"
+    SnapshotSummarizer="@(IsAcpPane ? SummarizeAcpSnapshotAsync : null)"
+    SnapshotModel="@(IsAcpPane ? Pane?.Model : null)"
     SetupOpen="@_setupOpen"
     OnSetupComplete="SetupComplete"
     OllamaPullOpen="@_ollamaPullOpen"
@@ -205,7 +207,14 @@
     private bool _snapshotsOpen { get => _presentation.IsOpen(AgentPanel.Snapshots); set => _presentation.SetOpen(AgentPanel.Snapshots, value); }
     private bool _snapshotCreate, _snapshotOffer;
     private TaskCompletionSource? _snapshotCompletion;
-    private Task CaptureSnapshot() => Snapshots.CaptureAsync(AI, Config.GetEffectiveModelName(), ProjectRoot.ProjectRoot);
+    private Task CaptureSnapshot()
+    {
+        if (!IsAcpPane) return Snapshots.CaptureAsync(AI, Config.GetEffectiveModelName(), ProjectRoot.ProjectRoot);
+        Snapshots.CaptureTranscript(_acpMessages.Select(m => new Microsoft.Extensions.AI.ChatMessage(
+            m.Role == "user" ? Microsoft.Extensions.AI.ChatRole.User : Microsoft.Extensions.AI.ChatRole.Assistant, m.Text)),
+            Pane?.Model ?? "ACP", ProjectRoot.ProjectRoot);
+        return Task.CompletedTask;
+    }
     private Task KeepSnapshotMemory()
     {
         if (Snapshots.Pending?.HistoryJson is not { } history || AI.TryRestoreHistoryJson(history) == 0)

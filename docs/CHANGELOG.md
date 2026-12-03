@@ -18,6 +18,8 @@ All notable changes to MandoCode will be documented in this file.
 
 ### Added
 
+- Enable the shared snapshot picker, Alt+C, and snapshot creation/import commands in ACP panes. Add `/context-snapshot` as a picker shortcut. Capture the visible ACP transcript, summarize with that ACP agent and its current model, and attach imported recaps to the next ACP prompt as text. Preserve imports on cancellation or project-update failure, consume successful imports once, and discard them on `/clear`.
+
 - Simplify agent exchanges with one participant heading, compact Request/Reply sections, and status updates in place. Remove repeated request boxes, acceptance notices, and delivery confirmations; keep failures, queued-message notices, and background job references visible.
 
 - Connect ACP panes to MandoCode's open-agent directory, collaboration tools, and saved snapshots through a private built-in MCP server. Use agent mentions and exchange questions or tasks with native and ACP peers while preserving per-agent identity, call-loop protection, cancellation, and job ownership. Restarting or changing folders revokes the old bridge. Disable it per agent with `mandoCodeMcp: false`; native skills and third-party MCP settings remain separate. ACP recipients decline read-only reviews because their editing permissions cannot be enforced by MandoCode.

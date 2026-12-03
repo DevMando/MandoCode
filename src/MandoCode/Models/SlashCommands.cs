@@ -53,6 +53,7 @@ public static class SlashCommands
         { "/plan", "Force planning for a goal, or show an unfinished plan" },
         { "/plan-resume", "Continue an unfinished plan where it left off" },
         { "/plan-discard", "Forget an unfinished plan" },
+        { "/context-snapshot", "Browse, create, or import context snapshots" },
         { "/context-snap-create", $"Save a context snapshot (summary) of this agent conversation ({Keybindings.ContextSnapshots})" },
         { "/context-snap-import", $"Browse saved context snapshots and import a summary ({Keybindings.ContextSnapshots})" },
         { "/compact", "Compress conversation context into a recap (keeps this transcript)" },

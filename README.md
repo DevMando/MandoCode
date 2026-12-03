@@ -534,7 +534,11 @@ since MandoCode cannot enforce an external agent's editing permissions.
 
 Ask the ACP agent to list, read, or save a conversation snapshot with the bridge's `list_snapshots`, `read_snapshot`,
 and `create_snapshot` tools. Snapshots store a supplied recap with its source project; they do not restore native
-history. The bridge is private to that pane and replaced on restart or folder change. Set `"mandoCodeMcp": false` in
+history. The same snapshot picker is available in ACP panes with Alt+C or `/context-snapshot`.
+Use `/context-snap-import` to browse and import, or `/context-snap-create` to save the visible ACP conversation
+using the connected ACP agent and its current model. No Ollama connection is needed for ACP snapshot creation.
+Imports attach the recap to the next ACP message; failed requests retain it for retry. Imported recaps are text, so file mentions inside a recap do not attach files automatically.
+The bridge is private to that pane and replaced on restart or folder change. Set `"mandoCodeMcp": false` in
 an `acpAgents` entry to disable it. Native skills and third-party `mcpServers` configuration are not forwarded to
 external agents; configure those through the adapter's own tooling.
 

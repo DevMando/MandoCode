@@ -23,8 +23,6 @@ public static class AcpPaneRestrictions
         ["plan"] = ModelLoop,
         ["plan-resume"] = ModelLoop,
         ["plan-discard"] = ModelLoop,
-        ["context-snap-create"] = ModelLoop,
-        ["context-snap-import"] = ModelLoop,
         ["skills"] = NativeTools,
         ["mcp"] = NativeTools,
         ["mcp-reload"] = NativeTools,
@@ -36,7 +34,6 @@ public static class AcpPaneRestrictions
     private static readonly IReadOnlyDictionary<string, string> Shortcuts = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
     {
         ["s"] = "/agent-settings",
-        ["c"] = "/context-snap-import",
         ["k"] = "/skills",
         ["m"] = "/mcp",
         ["h"] = "/history",
