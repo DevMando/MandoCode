@@ -40,6 +40,7 @@ public sealed class AcpClient : IAsyncDisposable
     private readonly IAcpClientHandler _handler;
     private readonly AcpClientOptions _options;
     private readonly JsonRpcConnection _connection;
+    private readonly SemaphoreSlim _openingSession = new(1, 1);
     private readonly ConcurrentDictionary<string, AcpSession> _sessions = new(StringComparer.Ordinal);
     private int _disposed;
 
@@ -102,6 +103,13 @@ public sealed class AcpClient : IAsyncDisposable
     /// </summary>
     public async Task<AcpSession> NewSessionAsync(string workingDirectory, CancellationToken cancellationToken = default, IReadOnlyList<McpServer>? mcpServers = null)
     {
+        await _openingSession.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try { return await NewSessionCoreAsync(workingDirectory, cancellationToken, mcpServers).ConfigureAwait(false); }
+        finally { _openingSession.Release(); }
+    }
+
+    private async Task<AcpSession> NewSessionCoreAsync(string workingDirectory, CancellationToken cancellationToken = default, IReadOnlyList<McpServer>? mcpServers = null)
+    {
         var initialized = Initialized ?? throw new InvalidOperationException("Call ConnectAsync first.");
 
         NewSessionResponse response;
@@ -132,6 +140,13 @@ public sealed class AcpClient : IAsyncDisposable
     /// <see cref="NotSupportedException"/> when the agent does not offer it; the session must belong to <paramref name="workingDirectory"/>.
     /// </summary>
     public async Task<AcpSession> ResumeSessionAsync(string sessionId, string workingDirectory, CancellationToken cancellationToken = default, IReadOnlyList<McpServer>? mcpServers = null)
+    {
+        await _openingSession.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try { return await ResumeSessionCoreAsync(sessionId, workingDirectory, cancellationToken, mcpServers).ConfigureAwait(false); }
+        finally { _openingSession.Release(); }
+    }
+
+    private async Task<AcpSession> ResumeSessionCoreAsync(string sessionId, string workingDirectory, CancellationToken cancellationToken = default, IReadOnlyList<McpServer>? mcpServers = null)
     {
         var initialized = Initialized ?? throw new InvalidOperationException("Call ConnectAsync first.");
         if (!initialized.AgentCapabilities.SessionCapabilities.CanResume())
@@ -260,14 +275,18 @@ public sealed class AcpClient : IAsyncDisposable
         _connection.RegisterNotificationHandler(
             AcpMethods.SessionUpdate,
             AcpJsonContext.Default.SessionNotification,
-            notification =>
+            async notification =>
             {
-                if (_sessions.TryGetValue(notification.SessionId, out var session))
-                    session.Receive(notification.Update);
-                else
-                    _options.Diagnostics?.Invoke($"Dropped an update for unknown session '{notification.SessionId}'.");
-
-                return ValueTask.CompletedTask;
+                if (!_sessions.TryGetValue(notification.SessionId, out var session))
+                {
+                    // Replies and notifications have independent dispatch queues. An agent may announce
+                    // commands before the session/new continuation has registered its returned ID.
+                    await _openingSession.WaitAsync().ConfigureAwait(false);
+                    try { _sessions.TryGetValue(notification.SessionId, out session); }
+                    finally { _openingSession.Release(); }
+                }
+                if (session is not null) session.Receive(notification.Update);
+                else _options.Diagnostics?.Invoke($"Dropped an update for unknown session '{notification.SessionId}'.");
             });
 
         _connection.RegisterRequestHandler(

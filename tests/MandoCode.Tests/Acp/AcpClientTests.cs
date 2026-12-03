@@ -177,6 +177,22 @@ public class AcpClientTests : IAsyncDisposable
         Assert.Single(session.Modes!.AvailableModes);
     }
 
+    [Fact]
+    public async Task CommandsAnnouncedBeforeNewSessionResponseAreDeliveredAfterRegistration()
+    {
+        var client = CreateClient();
+        await HandshakeAsync(client);
+        var create = client.NewSessionAsync("/project");
+        var request = await _peer.ReadMessageAsync();
+        _peer.SendLine(UpdateJson("early", "\"sessionUpdate\":\"available_commands_update\",\"availableCommands\":[{\"name\":\"compact\",\"description\":\"Compact conversation\"}]"));
+        await Task.Delay(100); // deliberately allow notification dispatch before the response
+        _peer.SendResult(request.GetProperty("id"), """{"sessionId":"early"}""");
+        var session = await create.Within();
+        for (var i = 0; i < 100 && session.AvailableCommands.Count == 0; i++) await Task.Delay(10);
+        Assert.Contains(session.AvailableCommands, c => c.Name == "compact");
+        Assert.DoesNotContain(_diagnostics, d => d.Contains("Dropped an update"));
+    }
+
     [Theory]
     [InlineData("session/new")]
     [InlineData("session/resume")]
