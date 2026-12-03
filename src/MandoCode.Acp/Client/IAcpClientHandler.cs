@@ -28,6 +28,26 @@ public interface IAcpClientHandler
     /// <summary>Implements <c>fs/write_text_file</c> (only called when <see cref="Capabilities"/> advertises it).</summary>
     ValueTask<WriteTextFileResponse> WriteTextFileAsync(WriteTextFileRequest request, CancellationToken cancellationToken) =>
         throw new JsonRpcException(AcpErrorCodes.MethodNotFound, "fs/write_text_file is not supported.");
+    /// <summary>Implements <c>terminal/create</c> when terminal support is advertised.</summary>
+    ValueTask<CreateTerminalResponse> CreateTerminalAsync(CreateTerminalRequest request, CancellationToken cancellationToken) =>
+        throw new JsonRpcException(AcpErrorCodes.MethodNotFound, "terminal/create is not supported.");
+
+    /// <summary>Implements <c>terminal/output</c> when terminal support is advertised.</summary>
+    ValueTask<TerminalOutputResponse> TerminalOutputAsync(TerminalOutputRequest request, CancellationToken cancellationToken) =>
+        throw new JsonRpcException(AcpErrorCodes.MethodNotFound, "terminal/output is not supported.");
+
+    /// <summary>Implements <c>terminal/wait_for_exit</c> when terminal support is advertised.</summary>
+    ValueTask<WaitForTerminalExitResponse> WaitForTerminalExitAsync(WaitForTerminalExitRequest request, CancellationToken cancellationToken) =>
+        throw new JsonRpcException(AcpErrorCodes.MethodNotFound, "terminal/wait_for_exit is not supported.");
+
+    /// <summary>Implements <c>terminal/kill</c> when terminal support is advertised.</summary>
+    ValueTask<KillTerminalCommandResponse> KillTerminalAsync(KillTerminalCommandRequest request, CancellationToken cancellationToken) =>
+        throw new JsonRpcException(AcpErrorCodes.MethodNotFound, "terminal/kill is not supported.");
+
+    /// <summary>Implements <c>terminal/release</c> when terminal support is advertised.</summary>
+    ValueTask<ReleaseTerminalResponse> ReleaseTerminalAsync(ReleaseTerminalRequest request, CancellationToken cancellationToken) =>
+        throw new JsonRpcException(AcpErrorCodes.MethodNotFound, "terminal/release is not supported.");
+
 }
 
 /// <summary>A handler that advertises nothing and refuses every permission request. Used by connection probes.</summary>

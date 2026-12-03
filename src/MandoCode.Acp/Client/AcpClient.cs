@@ -314,9 +314,34 @@ public sealed class AcpClient : IAsyncDisposable
                 (request, token) => _handler.WriteTextFileAsync(request, token));
         }
 
-        // terminal/* is deliberately not registered: the capability is not advertised, so the connection
-        // answers "method not found".
+        if (capabilities.Terminal)
+        {
+            _connection.RegisterRequestHandler(AcpMethods.TerminalCreate, AcpJsonContext.Default.CreateTerminalRequest,
+                AcpJsonContext.Default.CreateTerminalResponse, (request, token) =>
+                {
+                    if (!_sessions.TryGetValue(request.SessionId, out var session) || session.ActiveTurnToken is not { } turn)
+                        throw new JsonRpcException(AcpErrorCodes.InvalidParams, "Terminal commands require an active request in this session.");
+                    token.ThrowIfCancellationRequested();
+                    return _handler.CreateTerminalAsync(request, turn);
+                });
+            _connection.RegisterRequestHandler(AcpMethods.TerminalOutput, AcpJsonContext.Default.TerminalOutputRequest,
+                AcpJsonContext.Default.TerminalOutputResponse, (request, token) => { RequireSession(request.SessionId); return _handler.TerminalOutputAsync(request, token); });
+            _connection.RegisterRequestHandler(AcpMethods.TerminalWaitForExit, AcpJsonContext.Default.WaitForTerminalExitRequest,
+                AcpJsonContext.Default.WaitForTerminalExitResponse, async (request, token) =>
+                {
+                    var session = RequireSession(request.SessionId);
+                    using var linked = CancellationTokenSource.CreateLinkedTokenSource(token, session.ActiveTurnToken ?? CancellationToken.None);
+                    return await _handler.WaitForTerminalExitAsync(request, linked.Token).ConfigureAwait(false);
+                });
+            _connection.RegisterRequestHandler(AcpMethods.TerminalKill, AcpJsonContext.Default.KillTerminalCommandRequest,
+                AcpJsonContext.Default.KillTerminalCommandResponse, (request, token) => { RequireSession(request.SessionId); return _handler.KillTerminalAsync(request, token); });
+            _connection.RegisterRequestHandler(AcpMethods.TerminalRelease, AcpJsonContext.Default.ReleaseTerminalRequest,
+                AcpJsonContext.Default.ReleaseTerminalResponse, (request, token) => { RequireSession(request.SessionId); return _handler.ReleaseTerminalAsync(request, token); });
+        }
     }
+
+    private AcpSession RequireSession(string id) => _sessions.TryGetValue(id, out var session) ? session
+        : throw new JsonRpcException(AcpErrorCodes.InvalidParams, "Unknown ACP session.");
 
     private async ValueTask<RequestPermissionResponse> HandlePermissionAsync(RequestPermissionRequest request, CancellationToken connectionToken)
     {
