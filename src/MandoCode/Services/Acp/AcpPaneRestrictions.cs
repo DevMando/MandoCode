@@ -9,7 +9,7 @@ namespace MandoCode.Services.Acp;
 public static class AcpPaneRestrictions
 {
     private const string ModelLoop = "the external agent runs the conversation, so MandoCode's own model settings do not apply";
-    private const string NativeTools = "the external agent does not use native skills or third-party MCP settings; its built-in MandoCode bridge is configured separately";
+    private const string NativeTools = "native skill management and third-party MCP settings are separate; the built-in MandoCode bridge provides read-only skill access";
     private const string NativeHistory = "saved history restores native MandoCode agents, and ACP panes are not saved to it";
 
     /// <summary>Command name (no slash) → why it is unavailable in an ACP pane.</summary>

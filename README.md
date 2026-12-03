@@ -539,8 +539,12 @@ Use `/context-snap-import` to browse and import, or `/context-snap-create` to sa
 using the connected ACP agent and its current model. No Ollama connection is needed for ACP snapshot creation.
 Imports attach the recap to the next ACP message; failed requests retain it for retry. Imported recaps are text, so file mentions inside a recap do not attach files automatically.
 The bridge is private to that pane and replaced on restart or folder change. Set `"mandoCodeMcp": false` in
-an `acpAgents` entry to disable it. Native skills and third-party `mcpServers` configuration are not forwarded to
-external agents; configure those through the adapter's own tooling.
+an `acpAgents` entry to disable it.
+
+ACP agents can discover and read enabled MandoCode skills with `list_skills`, `load_skill`, and
+`read_skill_resource`. Project skills override matching user skills, and disabled skills stay hidden. Resource
+reads are restricted to the selected skill folder and do not execute scripts. Native skill management and third-party
+`mcpServers` settings remain separate; configure third-party servers through the adapter's own tooling.
 
 When switching this pane between native and ACP agents, choose whether to carry a conversation recap. The agent
 you are leaving generates it, and the next user message delivers it as reference context to the target. Declining

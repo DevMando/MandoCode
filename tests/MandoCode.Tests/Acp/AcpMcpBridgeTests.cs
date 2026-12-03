@@ -120,6 +120,52 @@ public class AcpMcpBridgeTests
     }
 
     [Fact]
+    public async Task SkillsThroughRealMcpHonorProjectOverridesDisabledFilesAndResourceBoundaries()
+    {
+        var work = Path.Combine(Path.GetTempPath(), "acp-shared-skills-" + Guid.NewGuid().ToString("N"));
+        var user = Path.Combine(work, "user-skills");
+        var project = Path.Combine(work, "project");
+        void WriteSkill(string root, string folder, string body, bool disabled = false)
+        {
+            Directory.CreateDirectory(Path.Combine(root, folder));
+            File.WriteAllText(Path.Combine(root, folder, disabled ? "SKILL.md.disabled" : "SKILL.md"), "---\nname: shared\ndescription: Shared workflow\n---\n" + body);
+        }
+        var projectSkills = Path.Combine(project, ".mandocode", "skills");
+        WriteSkill(user, "shared", "User workflow");
+        WriteSkill(projectSkills, "shared", "Project workflow. Read examples.txt.");
+        WriteSkill(user, "disabled", "Disabled workflow", true);
+        File.WriteAllText(Path.Combine(projectSkills, "shared", "examples.txt"), "Project helper text");
+        try
+        {
+            await using var services = AcpTestHost.Services(project, s => s.AddScoped(_ => new MandoCode.Models.MandoCodeConfig
+            { AllowPersistence = false, UserSkillsDirectory = user, ProjectSkillsDirectory = projectSkills }));
+            var self = services.GetRequiredService<AgentWorkspace>().Add(acpAgent: "codex");
+            await using var bridge = new AcpMcpBridge(self, services.GetRequiredService<CliDelegations>(), new SnapshotStore(null));
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+            await using var client = await McpClient.CreateAsync(Transport(bridge), cancellationToken: timeout.Token);
+            using (bridge.BeginTurn(timeout.Token))
+            {
+                var list = Text(await client.CallToolAsync("list_skills", cancellationToken: timeout.Token));
+                Assert.Contains("shared", list);
+                Assert.Contains("Project", list);
+                Assert.DoesNotContain("disabled", list);
+                var loaded = Text(await client.CallToolAsync("load_skill", new Dictionary<string, object?> { ["name"] = "shared" }, cancellationToken: timeout.Token));
+                Assert.Contains("Project workflow", loaded);
+                Assert.DoesNotContain("User workflow", loaded);
+                var resource = await client.CallToolAsync("read_skill_resource", new Dictionary<string, object?> { ["name"] = "shared", ["path"] = "examples.txt" }, cancellationToken: timeout.Token);
+                Assert.Contains("Project helper text", Text(resource));
+                var escape = await client.CallToolAsync("read_skill_resource", new Dictionary<string, object?> { ["name"] = "shared", ["path"] = "../outside.txt" }, cancellationToken: timeout.Token);
+                Assert.True(escape.IsError);
+                File.Move(Path.Combine(projectSkills, "shared", "SKILL.md"), Path.Combine(projectSkills, "shared", "SKILL.md.disabled"));
+                var fallback = Text(await client.CallToolAsync("load_skill", new Dictionary<string, object?> { ["name"] = "shared" }, cancellationToken: timeout.Token));
+                Assert.Contains("User workflow", fallback);
+                Assert.DoesNotContain("Project workflow", fallback);
+            }
+        }
+        finally { if (Directory.Exists(work)) Directory.Delete(work, true); }
+    }
+
+    [Fact]
     public async Task WrongCredential_IsRejectedBeforeMcpInitialization()
     {
         await using var services = AcpTestHost.Services();

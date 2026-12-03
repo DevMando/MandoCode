@@ -20,6 +20,8 @@ All notable changes to MandoCode will be documented in this file.
 
 - Offer a source-agent recap when switching between native and ACP agents, with opt-out and cancellation before changing runtimes.
 
+- Share enabled user/project skills through read-only MCP discovery, instruction loading, and bounded text-resource reads inside the skill folder.
+
 - Accept `/acp-agent` and `/acp-agent-mode` command spellings alongside the compatible `/agent-acp` commands, preserving argument casing and exposing the new spellings in command suggestions.
 
 - Enable the shared snapshot picker, Alt+C, and snapshot creation/import commands in ACP panes. Add `/context-snapshot` as a picker shortcut. Capture the visible ACP transcript, summarize with that ACP agent and its current model, and attach imported recaps to the next ACP prompt as text. Preserve imports on cancellation or project-update failure, consume successful imports once, and discard them on `/clear`.
