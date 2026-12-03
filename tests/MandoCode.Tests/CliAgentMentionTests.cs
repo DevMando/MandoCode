@@ -152,8 +152,8 @@ public sealed class CliAgentMentionTests
             Assert.Same(exchange, entry.AgentOutput);
             Assert.True(entry.SpaceAfter);
         });
-        Assert.IsType<Spectre.Console.Panel>(entries[2].Content);
-        Assert.IsType<Spectre.Console.Panel>(entries[3].Content);
+        Assert.IsType<Spectre.Console.Rows>(entries[2].Content);
+        Assert.IsType<Spectre.Console.Rows>(entries[3].Content);
     }
 
     [Theory]

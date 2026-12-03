@@ -231,11 +231,41 @@ public sealed class ContextSnapshotsPanelTests
         });
         await first.DisposeAsync();
     }
+    [Fact]
+    public async Task ConnectedAgentSummarizerSavesSnapshotWithoutOllamaAndHidesTheModelPicker()
+    {
+        var store = new SnapshotStore(null);
+        var registrations = new ServiceCollection().AddLogging();
+        registrations.AddRazorConsoleServices(); registrations.AddSingleton(store); registrations.AddSingleton<TuiSession>();
+        await using var services = registrations.BuildServiceProvider();
+        await using var renderer = new HtmlRenderer(services, services.GetRequiredService<ILoggerFactory>());
+        var calls = 0;
+        Func<PendingContextSnapshot, CancellationToken, Task<string>> summarize = (pending, cancellation) =>
+        { calls++; return Task.FromResult("Purple moon is the remembered phrase."); };
+        await renderer.Dispatcher.InvokeAsync(async () =>
+        {
+            TestPanel panel = null!;
+            var root = await renderer.RenderComponentAsync<Host>(ParameterView.FromDictionary(new Dictionary<string, object?>
+            { ["Capture"] = (Action<TestPanel>)(p => panel = p), ["CreateNameMode"] = true, ["Summarizer"] = summarize }));
+            Assert.DoesNotContain("Tab moves to the model", root.ToHtmlString());
+            Assert.Equal(new[] { "Create", "Back" }, PanelType.GetProperty("Actions", Flags)!.GetValue(panel));
+            using var operation = new CancellationTokenSource();
+            var pending = new PendingContextSnapshot("ACP codex", "user: purple moon", 1, "project", null);
+            await Invoke(panel, "Generate", pending, "", "ACP codex", operation);
+            var snapshot = Assert.Single(store.Items);
+            Assert.Equal(1, calls);
+            Assert.Equal("ACP codex", snapshot.SummarizerModel);
+            Assert.Equal("Purple moon is the remembered phrase.", snapshot.Recap);
+            Assert.Contains("Conversation with", snapshot.Name);
+        });
+    }
+
     public sealed class TestPanel : ContextSnapshotsPanel { protected override void OnInitialized() { if (StartCreating) base.OnInitialized(); } }
     public sealed class Host : ComponentBase
     {
         [Parameter] public Action<TestPanel>? Capture { get; set; }
         [Parameter] public bool CreateNameMode { get; set; }
+        [Parameter] public Func<PendingContextSnapshot, CancellationToken, Task<string>>? Summarizer { get; set; }
         protected override void BuildRenderTree(RenderTreeBuilder builder)
         {
             builder.OpenComponent<TestPanel>(0);
@@ -243,6 +273,7 @@ public sealed class ContextSnapshotsPanelTests
             builder.AddAttribute(3, "StartCreating", CreateNameMode);
             builder.AddAttribute(4, "Endpoint", "http://127.0.0.1:1");
             builder.AddAttribute(5, "CurrentModel", "test-model");
+            builder.AddAttribute(6, "Summarize", Summarizer);
             builder.AddComponentReferenceCapture(2, value => Capture?.Invoke((TestPanel)value));
             builder.CloseComponent();
         }

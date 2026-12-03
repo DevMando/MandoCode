@@ -252,7 +252,7 @@ public static class AcpPromptBuilder
     public const int MaxTotalImageBytes = 16 * 1024 * 1024;
 
     public static IReadOnlyList<ContentBlock> Build(string input, string projectRoot,
-        ClipboardImageStore? clipboard = null, bool supportsImages = false)
+        ClipboardImageStore? clipboard = null, bool supportsImages = false, Func<string, bool>? isAgentMention = null)
     {
         var blocks = new List<ContentBlock> { new TextContent(input) };
         var seen = new HashSet<string>(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
@@ -263,6 +263,7 @@ public static class AcpPromptBuilder
         {
             foreach (var candidate in Candidates(mention))
             {
+                if (isAgentMention?.Invoke(candidate) == true) break;
                 if (ClipboardImageStore.IsReference(candidate))
                 {
                     if (!seen.Add(candidate)) break;

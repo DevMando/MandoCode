@@ -53,11 +53,29 @@ public sealed class TuiSession(TimeProvider? timeProvider = null)
             }
             if (status is not null) exchange.Status = status;
             exchange.UpdatedAt = _clock.GetUtcNow();
+            if (exchange.Status is "Completed" or "Failed" or "Cancelled" or "Declined")
+                exchange.FinishedAt ??= exchange.UpdatedAt;
             AddEntry(new(Interlocked.Increment(ref _nextId), content) { AgentOutput = exchange, SpaceAfter = true });
             if (problem) AddEntry(new(Interlocked.Increment(ref _nextId), new Text(title + " · " + status, new Style(Color.Yellow))) { SpaceAfter = true });
             Interlocked.Increment(ref _revision);
         }
     }
+    public void SetAgentExchangeStatus(string id, string status)
+    {
+        lock (_sync)
+        {
+            if (!_exchanges.TryGetValue(id, out var exchange)) return;
+            exchange.Status = status;
+            exchange.UpdatedAt = _clock.GetUtcNow();
+            if (exchange.Status is "Completed" or "Failed" or "Cancelled" or "Declined")
+                exchange.FinishedAt ??= exchange.UpdatedAt;
+            Interlocked.Increment(ref _revision);
+        }
+    }
+    public void AppendAgentRequest(string from, string to, string body, string id, string? status, string kind = "question") =>
+        AppendAgentDetail(id, CliAgentExchangeRenderer.Title(from, to, kind),
+            CliAgentExchangeRenderer.Section(kind == "message" ? "Message" : "Request", body), status);
+
     public void BeginToolTurn() { lock (_sync) _toolActivity = null; }
     public void UpdateAcpTool(MandoCode.Services.Acp.AcpToolActivity activity, bool added)
     {
@@ -136,7 +154,7 @@ public sealed class TuiSession(TimeProvider? timeProvider = null)
         var heading = newline < 0 ? text : text[..newline];
         var body = newline < 0 ? text : text[(newline + 1)..];
         AppendAgentDetail(id ?? Guid.NewGuid().ToString("N"), heading,
-            CliAgentExchangeRenderer.Result(heading, body, color != Color.Yellow), status,
+            CliAgentExchangeRenderer.Section(newline < 0 ? "Update" : heading, body), status,
             status is "Failed" or "Cancelled" or "Declined");
     }
     public void AppendRestored(IRenderable content, string? userPrompt, bool spaceAfter, ToolActivity? activity = null, ToolActivity? toolOutput = null, AgentExchange? agentActivity = null, AgentExchange? agentOutput = null)
@@ -233,12 +251,25 @@ public sealed record TuiEntry(long Id, IRenderable Content)
 }
 public sealed class AgentExchange
 {
+    public DateTimeOffset? FinishedAt { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset UpdatedAt { get; set; }
     public string Id { get; set; } = "";
     public string Title { get; set; } = "";
     public string Status { get; set; } = "Sent";
     public bool Expanded { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string TimingSummary
+    {
+        get
+        {
+            var terminal = Status is "Completed" or "Failed" or "Cancelled" or "Declined";
+            var elapsed = (FinishedAt ?? UpdatedAt) - CreatedAt;
+            var duration = elapsed.TotalMinutes >= 1 ? $"{(int)elapsed.TotalMinutes}m {elapsed.Seconds}s" : $"{Math.Max(0, (int)elapsed.TotalSeconds)}s";
+            return $"Started {CreatedAt.ToLocalTime():T}" + (terminal ? $" · Took {duration}" : "") +
+                (Id.StartsWith("job", StringComparison.Ordinal) || Id.StartsWith("message", StringComparison.Ordinal) ? $" · {Id}" : "");
+        }
+    }
 }
 public sealed class ToolActivity
 {

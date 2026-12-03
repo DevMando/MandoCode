@@ -40,6 +40,7 @@ public sealed class AcpClient : IAsyncDisposable
     private readonly IAcpClientHandler _handler;
     private readonly AcpClientOptions _options;
     private readonly JsonRpcConnection _connection;
+    private readonly SemaphoreSlim _openingSession = new(1, 1);
     private readonly ConcurrentDictionary<string, AcpSession> _sessions = new(StringComparer.Ordinal);
     private int _disposed;
 
@@ -100,7 +101,14 @@ public sealed class AcpClient : IAsyncDisposable
     /// Starts a session in <paramref name="workingDirectory"/>. This is also where a missing login surfaces:
     /// <see cref="AcpAuthRequiredException"/>.
     /// </summary>
-    public async Task<AcpSession> NewSessionAsync(string workingDirectory, CancellationToken cancellationToken = default)
+    public async Task<AcpSession> NewSessionAsync(string workingDirectory, CancellationToken cancellationToken = default, IReadOnlyList<McpServer>? mcpServers = null)
+    {
+        await _openingSession.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try { return await NewSessionCoreAsync(workingDirectory, cancellationToken, mcpServers).ConfigureAwait(false); }
+        finally { _openingSession.Release(); }
+    }
+
+    private async Task<AcpSession> NewSessionCoreAsync(string workingDirectory, CancellationToken cancellationToken = default, IReadOnlyList<McpServer>? mcpServers = null)
     {
         var initialized = Initialized ?? throw new InvalidOperationException("Call ConnectAsync first.");
 
@@ -109,7 +117,7 @@ public sealed class AcpClient : IAsyncDisposable
         {
             response = await WithTimeoutAsync("session/new", cancellationToken, token =>
                 _connection.SendRequestAsync(AcpMethods.SessionNew,
-                    new NewSessionRequest { Cwd = workingDirectory, McpServers = [] },
+                    new NewSessionRequest { Cwd = workingDirectory, McpServers = mcpServers ?? [] },
                     AcpJsonContext.Default.NewSessionRequest, AcpJsonContext.Default.NewSessionResponse, token))
                 .ConfigureAwait(false);
         }
@@ -131,7 +139,14 @@ public sealed class AcpClient : IAsyncDisposable
     /// Continues <paramref name="sessionId"/> without replaying its messages (<c>session/resume</c>). Throws
     /// <see cref="NotSupportedException"/> when the agent does not offer it; the session must belong to <paramref name="workingDirectory"/>.
     /// </summary>
-    public async Task<AcpSession> ResumeSessionAsync(string sessionId, string workingDirectory, CancellationToken cancellationToken = default)
+    public async Task<AcpSession> ResumeSessionAsync(string sessionId, string workingDirectory, CancellationToken cancellationToken = default, IReadOnlyList<McpServer>? mcpServers = null)
+    {
+        await _openingSession.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try { return await ResumeSessionCoreAsync(sessionId, workingDirectory, cancellationToken, mcpServers).ConfigureAwait(false); }
+        finally { _openingSession.Release(); }
+    }
+
+    private async Task<AcpSession> ResumeSessionCoreAsync(string sessionId, string workingDirectory, CancellationToken cancellationToken = default, IReadOnlyList<McpServer>? mcpServers = null)
     {
         var initialized = Initialized ?? throw new InvalidOperationException("Call ConnectAsync first.");
         if (!initialized.AgentCapabilities.SessionCapabilities.CanResume())
@@ -139,7 +154,7 @@ public sealed class AcpClient : IAsyncDisposable
 
         var response = await WithTimeoutAsync("session/resume", cancellationToken, token =>
             _connection.SendRequestAsync(AcpMethods.SessionResume,
-                new ResumeSessionRequest { SessionId = sessionId, Cwd = workingDirectory, McpServers = [] },
+                new ResumeSessionRequest { SessionId = sessionId, Cwd = workingDirectory, McpServers = mcpServers ?? [] },
                 AcpJsonContext.Default.ResumeSessionRequest, AcpJsonContext.Default.ResumeSessionResponse, token))
             .ConfigureAwait(false);
 
@@ -155,7 +170,7 @@ public sealed class AcpClient : IAsyncDisposable
     /// when the agent does not offer it.
     /// </summary>
     public async Task<AcpSession> LoadSessionAsync(
-        string sessionId, string workingDirectory, Action<SessionUpdate> history, CancellationToken cancellationToken = default)
+        string sessionId, string workingDirectory, Action<SessionUpdate> history, CancellationToken cancellationToken = default, IReadOnlyList<McpServer>? mcpServers = null)
     {
         var initialized = Initialized ?? throw new InvalidOperationException("Call ConnectAsync first.");
         if (!initialized.AgentCapabilities.LoadSession)
@@ -170,7 +185,7 @@ public sealed class AcpClient : IAsyncDisposable
         {
             var response = await WithTimeoutAsync("session/load", cancellationToken, token =>
                 _connection.SendRequestAsync(AcpMethods.SessionLoad,
-                    new LoadSessionRequest { SessionId = sessionId, Cwd = workingDirectory, McpServers = [] },
+                    new LoadSessionRequest { SessionId = sessionId, Cwd = workingDirectory, McpServers = mcpServers ?? [] },
                     AcpJsonContext.Default.LoadSessionRequest, AcpJsonContext.Default.LoadSessionResponse, token))
                 .ConfigureAwait(false);
 
@@ -260,14 +275,18 @@ public sealed class AcpClient : IAsyncDisposable
         _connection.RegisterNotificationHandler(
             AcpMethods.SessionUpdate,
             AcpJsonContext.Default.SessionNotification,
-            notification =>
+            async notification =>
             {
-                if (_sessions.TryGetValue(notification.SessionId, out var session))
-                    session.Receive(notification.Update);
-                else
-                    _options.Diagnostics?.Invoke($"Dropped an update for unknown session '{notification.SessionId}'.");
-
-                return ValueTask.CompletedTask;
+                if (!_sessions.TryGetValue(notification.SessionId, out var session))
+                {
+                    // Replies and notifications have independent dispatch queues. An agent may announce
+                    // commands before the session/new continuation has registered its returned ID.
+                    await _openingSession.WaitAsync().ConfigureAwait(false);
+                    try { _sessions.TryGetValue(notification.SessionId, out session); }
+                    finally { _openingSession.Release(); }
+                }
+                if (session is not null) session.Receive(notification.Update);
+                else _options.Diagnostics?.Invoke($"Dropped an update for unknown session '{notification.SessionId}'.");
             });
 
         _connection.RegisterRequestHandler(

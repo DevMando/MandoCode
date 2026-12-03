@@ -203,7 +203,7 @@ public sealed class AgentArchiveStore
         // Restored completed exchanges must not collide with fresh j1/m1 IDs.
         var agentGroups = archive.Transcript.Where(b => b.AgentActivity is not null).ToDictionary(b => b.AgentActivity!.Id,
             b => new AgentExchange { Id = "archive-" + Guid.NewGuid().ToString("N"), Title = b.AgentActivity!.Title, Status = b.AgentActivity.Status,
-                CreatedAt = b.AgentActivity.CreatedAt, UpdatedAt = b.AgentActivity.UpdatedAt });
+                CreatedAt = b.AgentActivity.CreatedAt, UpdatedAt = b.AgentActivity.UpdatedAt, FinishedAt = b.AgentActivity.FinishedAt });
         foreach (var block in archive.Transcript)
         {
             var text = new Paragraph();

@@ -891,6 +891,10 @@ public class McpServerConfig
 /// </summary>
 public class AcpAgentConfig
 {
+    /// <summary>Expose MandoCode collaboration and saved snapshots to this ACP agent.</summary>
+    [JsonPropertyName("mandoCodeMcp")]
+    public bool MandoCodeMcp { get; set; } = true;
+
     [JsonPropertyName("command")]
     public string Command { get; set; } = "";
 

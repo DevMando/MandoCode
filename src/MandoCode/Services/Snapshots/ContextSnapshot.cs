@@ -73,6 +73,12 @@ public sealed class SnapshotContext
         var messages = (await ai.GetHistoryAsync()).Where(m => m.Role != ChatRole.System).ToArray();
         Pending = messages.Length == 0 ? null : new(model, Format(messages), messages.Length, project, ai.ExportHistoryJson());
     }
+    /// <summary>Capture an external agent's visible text without reading or restoring native model history.</summary>
+    public void CaptureTranscript(IEnumerable<ChatMessage> history, string origin, string project)
+    {
+        var messages = history.Where(m => m.Role != ChatRole.System).ToArray();
+        Pending = messages.Length == 0 ? null : new(origin, Format(messages), messages.Length, project, null);
+    }
     public void ClearPending() => Pending = null;
     public bool Queue(ContextSnapshot snapshot)
     {

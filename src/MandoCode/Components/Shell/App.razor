@@ -21,6 +21,8 @@
     OnSnapshotsClose="CloseSnapshots"
     OnSnapshotCapture="CaptureSnapshot"
     OnSnapshotKeepMemory="KeepSnapshotMemory"
+    SnapshotSummarizer="@(IsAcpPane ? SummarizeAcpSnapshotAsync : null)"
+    SnapshotModel="@(IsAcpPane ? Pane?.Model : null)"
     SetupOpen="@_setupOpen"
     OnSetupComplete="SetupComplete"
     OllamaPullOpen="@_ollamaPullOpen"
@@ -205,7 +207,14 @@
     private bool _snapshotsOpen { get => _presentation.IsOpen(AgentPanel.Snapshots); set => _presentation.SetOpen(AgentPanel.Snapshots, value); }
     private bool _snapshotCreate, _snapshotOffer;
     private TaskCompletionSource? _snapshotCompletion;
-    private Task CaptureSnapshot() => Snapshots.CaptureAsync(AI, Config.GetEffectiveModelName(), ProjectRoot.ProjectRoot);
+    private Task CaptureSnapshot()
+    {
+        if (!IsAcpPane) return Snapshots.CaptureAsync(AI, Config.GetEffectiveModelName(), ProjectRoot.ProjectRoot);
+        Snapshots.CaptureTranscript(_acpMessages.Select(m => new Microsoft.Extensions.AI.ChatMessage(
+            m.Role == "user" ? Microsoft.Extensions.AI.ChatRole.User : Microsoft.Extensions.AI.ChatRole.Assistant, m.Text)),
+            Pane?.Model ?? "ACP", ProjectRoot.ProjectRoot);
+        return Task.CompletedTask;
+    }
     private Task KeepSnapshotMemory()
     {
         if (Snapshots.Pending?.HistoryJson is not { } history || AI.TryRestoreHistoryJson(history) == 0)
@@ -393,10 +402,10 @@
         {
             await InvokeAsync(() =>
             {
-                if (IsAcpPane)
+                if (IsAcpPane && (request.Kind == "review" || _acp?.Status != MandoCode.Services.Acp.AcpRuntimeStatus.Ready))
                 {
                     request.Accepted.TrySetResult(false);
-                    request.Completion.TrySetResult(new(false, "This agent is currently running an external ACP agent and cannot take requests from other agents."));
+                    request.Completion.TrySetResult(new(false, request.Kind == "review" ? "This ACP agent cannot enforce a read-only review. Ask a native agent to review instead." : "This ACP agent is not connected. Restart it before sending a request."));
                     return;
                 }
                 if (_paneStopped || Pane?.IsBusy?.Invoke() != false || Pane.IsAwaitingInput?.Invoke() == true ||
@@ -408,7 +417,7 @@
                 }
                 _peerRequest = request;
                 _isProcessing = true;
-                Pane.Session.AppendAgentExchange($"{CliAgentPresentation.PlainName(request.From)} · Request from{(request.IsDelegation ? " · " + request.InteractionId : "")}\n{CliAgentPresentation.PlainName(request.From)} → {CliAgentPresentation.PlainName(Pane.Name)}\n\n{request.Question}", Spectre.Console.Color.Purple, request.InteractionId, "Working");
+                Pane.Session.AppendAgentRequest(request.From, Pane.Name, request.Question, request.InteractionId, "Working", request.Kind);
                 _inputTcs.TrySetResult($"A request from agent {request.From}:\n{request.Question}\n\nReturn your answer normally: it is automatically delivered to the requesting agent. Do not also send the same answer with send_agent_message.");
                 request.Accepted.TrySetResult(true);
                 StateHasChanged();
@@ -1115,7 +1124,7 @@
     {
         if (_replyBlockPrinted) AnsiConsole.WriteLine(" ");
         _replyBlockPrinted = true;
-        AnsiConsole.MarkupLine($"[green]{Spectre.Console.Markup.Escape(Config.AgentName ?? "MandoCode")}:[/]");
+        AnsiConsole.MarkupLine(_runningPeerRequest is not null ? "[grey]Reply[/]" : $"[green]{Spectre.Console.Markup.Escape(Config.AgentName ?? "MandoCode")}:[/]");
     }
 
     /// <summary>A turn finished with <paramref name="turnText"/>: returns what of it still needs
@@ -1365,14 +1374,20 @@
                 using var peerTranscript = Pane!.Session.CaptureAgentExchange(peerRequest.InteractionId, peerRequest.From);
                 try
                 {
-                    input = Delegations.WithInbox(Pane!.PersistKey, input);
-                    _messages.Add(new ChatMsg { Role = "user", Text = input });
                     var before = _messages.Count;
-                    await ProcessDirectRequestAsync(input, cancellationToken: peerRequest.Cancellation);
+                    if (IsAcpPane) await ProcessAcpRequestAsync(input, peerRequest.Cancellation);
+                    else
+                    {
+                        input = Delegations.WithInbox(Pane!.PersistKey, input);
+                        _messages.Add(new ChatMsg { Role = "user", Text = input });
+                        before = _messages.Count;
+                        await ProcessDirectRequestAsync(input, cancellationToken: peerRequest.Cancellation);
+                    }
                     var answer = _lastCompletedReply ?? string.Join("\n", _messages.Skip(before).Where(m => m.Role == "assistant").Select(m => m.Text));
                     var outcome = _lastRequestError is not null ? new CliPeerAnswer(false, _lastRequestError) :
                         string.IsNullOrWhiteSpace(answer) ? new(false, "The model returned no answer.") : new(true, answer);
-                    Pane?.Session.AppendAgentDetail(peerRequest.InteractionId, $"{CliAgentPresentation.PlainName(peerRequest.From)} · Request from", new Spectre.Console.Text(outcome.Answered ? "Response delivered to the requesting agent." : outcome.Text, new Spectre.Console.Style(outcome.Answered ? Spectre.Console.Color.Green : Spectre.Console.Color.Yellow)), outcome.Answered ? "Completed" : "Failed", problem: !outcome.Answered);
+                    if (outcome.Answered) Pane!.Session.SetAgentExchangeStatus(peerRequest.InteractionId, "Completed");
+                    else Pane!.Session.AppendAgentDetail(peerRequest.InteractionId, "Request failed", new Spectre.Console.Text(outcome.Text, new Spectre.Console.Style(Spectre.Console.Color.Yellow)), "Failed", problem: true);
                     peerRequest.Completion.TrySetResult(outcome);
                 }
                 catch (Exception ex)

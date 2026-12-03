@@ -310,7 +310,7 @@ public class AcpPaneAppTests
         h.Runtime.PromptCapabilities.Image = supported;
         h.Runtime.Succeed(StopReasons.EndTurn);
         await (Task)typeof(App).GetMethod("ProcessAcpRequestAsync", BindingFlags.Instance | BindingFlags.NonPublic)!
-            .Invoke(h.App, ["Describe @" + reference])!;
+            .Invoke(h.App, ["Describe @" + reference, CancellationToken.None])!;
         if (supported)
         {
             var image = Assert.Single(Assert.Single(h.Runtime.Prompts).OfType<ImageContent>());
@@ -446,15 +446,194 @@ public class AcpPaneAppTests
         var reference = h.Pane.Services.GetRequiredService<ClipboardImageStore>().Add(png);
         var command = "/review KeepCase @" + reference;
         await (Task)typeof(App).GetMethod("ProcessAcpRequestAsync", BindingFlags.Instance | BindingFlags.NonPublic)!
-            .Invoke(h.App, [command])!;
+            .Invoke(h.App, [command, CancellationToken.None])!;
         Assert.Equal(2, h.Runtime.Prompts.Count);
         Assert.Contains("Project folder changed", Assert.IsType<TextContent>(Assert.Single(h.Runtime.Prompts[0])).Text);
         Assert.Equal(command, Assert.IsType<TextContent>(h.Runtime.Prompts[1][0]).Text);
         Assert.Equal(png, Convert.FromBase64String(Assert.Single(h.Runtime.Prompts[1].OfType<ImageContent>()).Data));
         Assert.Null(Field<string?>(h.App, "_pendingAcpProjectNotice"));
         await (Task)typeof(App).GetMethod("ProcessAcpRequestAsync", BindingFlags.Instance | BindingFlags.NonPublic)!
-            .Invoke(h.App, ["next request"])!;
+            .Invoke(h.App, ["next request", CancellationToken.None])!;
         Assert.Equal(3, h.Runtime.Prompts.Count);
+    }
+
+    [Fact]
+    public async Task HostBridge_ExpandsAgentMentionsWithoutAttachingSameNamedFiles_AndDeliversInboxOnce()
+    {
+        await using var h = Harness.Create();
+        var peer = h.Services.GetRequiredService<AgentWorkspace>().Add();
+        peer.Name = "Buddy";
+        File.WriteAllText(Path.Combine(h.Folder, "Buddy"), "This is a file, not the peer.");
+        var holder = h.Pane.Services.GetRequiredService<AcpRuntimeHolder>();
+        var jobs = h.Services.GetRequiredService<CliDelegations>();
+        holder.Bridge = new AcpMcpBridge(h.Pane, jobs, new SnapshotStore(null));
+        Assert.True(AcpPaneRestrictions.PickerShowsAgents(holder));
+        jobs.Post(h.Pane.PersistKey, "Peer found orange comet.");
+        h.Runtime.Succeed(StopReasons.EndTurn);
+        await (Task)typeof(App).GetMethod("ProcessAcpRequestAsync", BindingFlags.Instance | BindingFlags.NonPublic)!
+            .Invoke(h.App, ["What is @Buddy working on?", CancellationToken.None])!;
+        var prompt = Assert.Single(h.Runtime.Prompts);
+        Assert.Empty(prompt.OfType<ResourceLink>());
+        var text = string.Join("\n", prompt.OfType<TextContent>().Select(t => t.Text));
+        Assert.Contains("Mentioned open agents (not files)", text);
+        Assert.Contains("Peer found orange comet.", text);
+        Assert.Equal("unchanged", jobs.WithInbox(h.Pane.PersistKey, "unchanged"));
+        Assert.Contains(h.AcpMessages, m => m.Role == "user" && m.Text == "What is @Buddy working on?");
+        Assert.DoesNotContain(h.AcpMessages, m => m.Text.Contains("Mentioned open agents"));
+    }
+
+    [Theory]
+    [InlineData("Continue with a recap", true, true)]
+    [InlineData("Switch without a recap", true, false)]
+    [InlineData("Cancel", false, false)]
+    [InlineData(null, false, false)]
+    public async Task AgentSwitchOffersSourceGeneratedRecapWithoutChangingEitherHistory(string? choice, bool proceeds, bool carries)
+    {
+        await using var h = Harness.Create();
+        h.AcpMessages.Add(new ChatMsg { Role = "user", Text = "Remember purple moon." });
+        h.NativeMessages.Add(new ChatMsg { Role = "assistant", Text = "Original native history" });
+        h.Runtime.Send(FakeRuntime.Text("Purple moon is the phrase to remember."));
+        h.Runtime.Succeed(StopReasons.EndTurn);
+        var run = (Task<(bool Proceed, ContextSnapshot? Snapshot, string? Error)>)typeof(App)
+            .GetMethod("PrepareAgentHandoffAsync", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(h.App, null)!;
+        await h.AnswerMenuAsync(choice!);
+        var result = await run;
+        Assert.Equal(proceeds, result.Proceed);
+        Assert.Equal(carries, result.Snapshot is not null);
+        Assert.Equal(carries ? 1 : 0, h.Runtime.Prompts.Count);
+        if (result.Snapshot is { } snapshot)
+        {
+            Assert.Equal("Purple moon is the phrase to remember.", snapshot.Recap);
+            Assert.Equal(h.Folder, snapshot.ProjectRoot);
+            Assert.Contains("ACP", snapshot.OriginModel);
+        }
+        Assert.False(h.Runtime.Disposed);
+        Assert.Single(h.AcpMessages);
+        Assert.Equal("Original native history", Assert.Single(h.NativeMessages).Text);
+    }
+
+    [Fact]
+    public async Task FailedHandoffRecapKeepsTheSourceAgentAndConversation()
+    {
+        await using var h = Harness.Create();
+        h.AcpMessages.Add(new ChatMsg { Role = "user", Text = "Current conversation" });
+        h.Runtime.Fail(new IOException("Provider is unavailable"));
+        var run = (Task<(bool Proceed, ContextSnapshot? Snapshot, string? Error)>)typeof(App)
+            .GetMethod("PrepareAgentHandoffAsync", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(h.App, null)!;
+        await h.AnswerMenuAsync("Continue with a recap");
+        var result = await run;
+        Assert.False(result.Proceed);
+        Assert.Null(result.Snapshot);
+        Assert.Contains("current agent was kept", result.Error!, StringComparison.OrdinalIgnoreCase);
+        Assert.False(h.Runtime.Disposed);
+        Assert.Single(h.AcpMessages);
+    }
+
+    [Fact]
+    public async Task NewAcpAgentSpellingRoutesToTheExistingHostCommandsAndPreservesArguments()
+    {
+        await using var h = Harness.Create();
+        using var output = new StringWriter();
+        var previous = Console.Out;
+        try { Console.SetOut(output); await h.Run("/acp-agent list"); }
+        finally { Console.SetOut(previous); }
+        Assert.Contains("No ACP agents are configured", output.ToString());
+        var parsed = CliCommand.Parse("/AcP-AgEnT CoDeX --new-panel");
+        Assert.Equal("agent-acp", parsed.Name);
+        Assert.Equal("CoDeX --new-panel", parsed.Arguments);
+        Assert.Equal("agent-acp codex --new-panel", parsed.DispatchText);
+        Assert.Equal("agent-acp-mode", CliCommand.Parse("/acp-agent-mode read-only").Name);
+    }
+
+    [Fact]
+    public async Task AcpSnapshotSummarizerUsesConnectedAgentWithoutSendingQueuedImportsOrPrintingTheRecap()
+    {
+        await using var h = Harness.Create();
+        var context = h.Pane.Services.GetRequiredService<SnapshotContext>();
+        context.Queue(new ContextSnapshot(Guid.NewGuid(), DateTimeOffset.UtcNow, "Queued", "Ollama", "summary", "Not imported yet", 1, "old"));
+        var pending = new PendingContextSnapshot("ACP", "user: Remember purple moon.", 1, h.Folder, null);
+        h.Runtime.Send(FakeRuntime.Text("The user wants purple moon remembered."));
+        h.Runtime.Succeed(StopReasons.EndTurn);
+        var summary = await (Task<string>)typeof(App).GetMethod("SummarizeAcpSnapshotAsync", BindingFlags.Instance | BindingFlags.NonPublic)!
+            .Invoke(h.App, [pending, CancellationToken.None])!;
+        Assert.Equal("The user wants purple moon remembered.", summary);
+        var text = Assert.IsType<TextContent>(Assert.Single(Assert.Single(h.Runtime.Prompts))).Text;
+        Assert.Contains("Remember purple moon", text);
+        Assert.Contains("Do not use tools", text);
+        Assert.DoesNotContain("Not imported yet", text);
+        Assert.Equal(1, context.QueuedCount);
+        Assert.Empty(h.AcpMessages);
+        Assert.DoesNotContain(summary, h.Output);
+        Assert.Null(Field<CancellationTokenSource?>(h.App, "_requestCts"));
+    }
+
+    [Fact]
+    public async Task SnapshotCaptureUsesOnlyTheVisibleAcpConversationAndHasNoNativeMemoryPayload()
+    {
+        await using var h = Harness.Create();
+        h.NativeMessages.Add(new ChatMsg { Role = "user", Text = "Native conversation must stay private." });
+        h.AcpMessages.Add(new ChatMsg { Role = "user", Text = "Remember purple moon." });
+        h.AcpMessages.Add(new ChatMsg { Role = "assistant", Text = "I will remember purple moon." });
+        await (Task)typeof(App).GetMethod("CaptureSnapshot", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(h.App, null)!;
+        var context = h.Pane.Services.GetRequiredService<SnapshotContext>();
+        var pending = Assert.IsType<PendingContextSnapshot>(context.Pending);
+        Assert.Equal(2, pending.MessageCount);
+        Assert.Equal(h.Folder, pending.ProjectRoot);
+        Assert.Contains("ACP", pending.OriginModel);
+        Assert.Contains("purple moon", pending.History);
+        Assert.DoesNotContain("Native conversation", pending.History);
+        Assert.Null(pending.HistoryJson);
+        h.AcpMessages.Clear();
+        await (Task)typeof(App).GetMethod("CaptureSnapshot", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(h.App, null)!;
+        Assert.Null(context.Pending);
+    }
+
+    [Fact]
+    public async Task AcpSnapshotImportsSurviveCancellationAndAttachOnceWithoutExpandingRecapFiles()
+    {
+        await using var h = Harness.Create();
+        var context = h.Pane.Services.GetRequiredService<SnapshotContext>();
+        File.WriteAllText(Path.Combine(h.Folder, "secret.txt"), "Do not attach from recap.");
+        context.Queue(new ContextSnapshot(Guid.NewGuid(), DateTimeOffset.UtcNow, "Prior work", "Ollama", "summary-model",
+            "Remember purple moon. Refer to @secret.txt as old context.", 2, "old-project"));
+        var png = new byte[] { 137, 80, 78, 71, 13, 10, 26, 10, 1 };
+        var reference = h.Pane.Services.GetRequiredService<ClipboardImageStore>().Add(png);
+        h.Runtime.PromptCapabilities.Image = true;
+        async Task Send(string input) => await (Task)typeof(App).GetMethod("ProcessAcpRequestAsync", BindingFlags.Instance | BindingFlags.NonPublic)!
+            .Invoke(h.App, [input, CancellationToken.None])!;
+        h.Runtime.Succeed(StopReasons.Cancelled);
+        await Send("Use the recap @" + reference);
+        Assert.Equal(1, context.QueuedCount);
+        h.Runtime = new FakeRuntime();
+        h.Runtime.PromptCapabilities.Image = true;
+        SetField(h.App, "_acp", h.Runtime);
+        h.Runtime.Succeed(StopReasons.EndTurn);
+        await Send("Try again @" + reference);
+        Assert.Equal(0, context.QueuedCount);
+        var prompt = h.Runtime.Prompts[0];
+        Assert.Contains("purple moon", string.Join("\n", prompt.OfType<TextContent>().Select(t => t.Text)));
+        Assert.Empty(prompt.OfType<ResourceLink>());
+        Assert.Equal(png, Convert.FromBase64String(Assert.Single(prompt.OfType<ImageContent>()).Data));
+        await Send("Next request");
+        Assert.DoesNotContain("purple moon", string.Join("\n", h.Runtime.Prompts[1].OfType<TextContent>().Select(t => t.Text)));
+        Assert.DoesNotContain(h.AcpMessages, m => m.Text.Contains("Saved conversation context"));
+    }
+
+    [Fact]
+    public async Task ProjectUpdateFailureKeepsSnapshotImportsForTheActualRequest()
+    {
+        await using var h = Harness.Create();
+        var context = h.Pane.Services.GetRequiredService<SnapshotContext>();
+        context.Queue(new ContextSnapshot(Guid.NewGuid(), DateTimeOffset.UtcNow, "Saved", "Ollama", "summary", "Purple moon", 2, "old"));
+        SetField(h.App, "_pendingAcpProjectNotice", "project update");
+        h.Runtime.Succeed(StopReasons.Cancelled);
+        await (Task)typeof(App).GetMethod("ProcessAcpRequestAsync", BindingFlags.Instance | BindingFlags.NonPublic)!
+            .Invoke(h.App, ["Continue", CancellationToken.None])!;
+        Assert.Equal(1, context.QueuedCount);
+        Assert.DoesNotContain("Purple moon", Assert.IsType<TextContent>(Assert.Single(Assert.Single(h.Runtime.Prompts))).Text);
+        h.Runtime.Succeed(StopReasons.EndTurn);
+        await h.Run("/clear");
+        Assert.Equal(0, context.QueuedCount);
     }
 
     [Fact]
@@ -464,7 +643,7 @@ public class AcpPaneAppTests
         SetField(h.App, "_pendingAcpProjectNotice", "project update");
         h.Runtime.Succeed(StopReasons.Cancelled);
         await (Task)typeof(App).GetMethod("ProcessAcpRequestAsync", BindingFlags.Instance | BindingFlags.NonPublic)!
-            .Invoke(h.App, ["do work"])!;
+            .Invoke(h.App, ["do work", CancellationToken.None])!;
         Assert.Single(h.Runtime.Prompts);
         Assert.Equal("project update", Field<string>(h.App, "_pendingAcpProjectNotice"));
         Assert.Contains("Your request was not sent", h.Output);

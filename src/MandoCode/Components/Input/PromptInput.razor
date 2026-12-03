@@ -92,8 +92,9 @@
     private IAcpAgentRuntime? AcpRuntime =>
         ((Pane?.Services ?? Services).GetService(typeof(AcpRuntimeHolder)) as AcpRuntimeHolder)?.Runtime;
     private string? ImageBlockReason => IsAcpPane ? AcpPaneRestrictions.ImagePasteReason(AcpRuntime) : null;
+    private bool HostBridgeAvailable => AcpPaneRestrictions.PickerShowsAgents(Pane?.Services.GetService(typeof(AcpRuntimeHolder)) as AcpRuntimeHolder);
     private string EffectivePlaceholder => IsAcpPane && ChatFeaturesEnabled
-        ? "type / for commands, @ for files, : for emojis" + (ImageBlockReason is null ? " · Alt+V paste image" : "")
+        ? "type / for commands, @ for " + (HostBridgeAvailable ? "files and agents" : "files") + ", : for emojis" + (ImageBlockReason is null ? " · Alt+V paste image" : "")
         : Placeholder;
     [Parameter] public bool AllowEmpty { get; set; }
     [Parameter] public string? PersistenceKey { get; set; }
@@ -226,7 +227,7 @@
             if (Pane is not null && key is not null) Pane.PresentationState[key] = new ComposerDraft(_composer, InitialValue, ModelPicker, PersistenceKey);
         }
         if (ChatFeaturesEnabled && Pane is not null) _composer.Agents = new CliAgentDirectory(Pane);
-        _composer.AgentsHidden = () => IsAcpPane;
+        _composer.AgentsHidden = () => IsAcpPane && !HostBridgeAvailable;
         if (ChatFeaturesEnabled && Pane?.Workspace.Registry is { } registry) registry.Changed += FilesChanged;
         else if (ChatFeaturesEnabled && Pane is not null) Pane.Workspace.Changed += FilesChanged;
     }

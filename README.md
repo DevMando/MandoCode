@@ -13,7 +13,7 @@
   <a href="https://github.com/RazorConsole/RazorConsole"><img src="https://img.shields.io/badge/RazorConsole-0.6.0-8A63D2" alt="Built with RazorConsole 0.6.0"></a>
   <img src="https://img.shields.io/badge/Ollama-Local%20LLM-black?logo=ollama" alt="Ollama">
   <img src="https://img.shields.io/badge/Platform-Windows%20%7C%20Linux-lightgrey" alt="Platform">
-  <img src="https://img.shields.io/badge/Made%20with%20%3C3%20by-Mando-red" alt="Made with <3 by Mando">
+  <a href="https://buymeacoffee.com/devmando"><img src="https://img.shields.io/badge/Buy_Me_a_Coffee-Support-FFDD00?logo=buymeacoffee&logoColor=black" alt="Support MandoCode on Buy Me a Coffee"></a>
 </p>
 
 <p align="center">
@@ -509,7 +509,7 @@ at a pinned version; MandoCode never downloads anything. The agent signs in with
 `ANTHROPIC_API_KEY` is not passed to it unless you opt in. MandoCode does not sandbox the agent: permission
 questions are relayed, and the agent applies the answers itself.
 
-Use `/agent-acp add codex` for Codex adapter installation and registration guidance. After registering an agent:
+Use `/agent-acp add codex` for Codex adapter installation and registration guidance. After registering an agent (the `/acp-agent` and `/acp-agent-mode` spellings are also supported; `/agent-acp` remains compatible):
 
 ```text
 /agent-acp test codex
@@ -525,6 +525,31 @@ if the adapter starts fresh, choose whether to carry recent text context. A proj
 re-read files before the next request. `/clear` starts a fresh ACP conversation and discards pending context.
 `/agent-acp <name> --resume` requests the remembered session for this folder; `/agent-acp sessions` lists available
 sessions when supported. Agent memory and session continuation depend on the adapter.
+
+ACP agents receive a built-in `mandocode` MCP server for the open-agent directory, collaboration, and saved
+conversation snapshots. Type `@`, then Tab to select another agent. Try `Ask @Ares what it found and let me know
+later.` Each agent keeps its own project and approvals; busy agents are not interrupted, and mentions alone do not
+start work. ACP agents can receive questions and tasks from other agents. Use a native agent for read-only reviews,
+since MandoCode cannot enforce an external agent's editing permissions.
+
+Ask the ACP agent to list, read, or save a conversation snapshot with the bridge's `list_snapshots`, `read_snapshot`,
+and `create_snapshot` tools. Snapshots store a supplied recap with its source project; they do not restore native
+history. The same snapshot picker is available in ACP panes with Alt+C or `/context-snapshot`.
+Use `/context-snap-import` to browse and import, or `/context-snap-create` to save the visible ACP conversation
+using the connected ACP agent and its current model. No Ollama connection is needed for ACP snapshot creation.
+Imports attach the recap to the next ACP message; failed requests retain it for retry. Imported recaps are text, so file mentions inside a recap do not attach files automatically.
+The bridge is private to that pane and replaced on restart or folder change. Set `"mandoCodeMcp": false` in
+an `acpAgents` entry to disable it.
+
+ACP agents can discover and read enabled MandoCode skills with `list_skills`, `load_skill`, and
+`read_skill_resource`. Project skills override matching user skills, and disabled skills stay hidden. Resource
+reads are restricted to the selected skill folder and do not execute scripts. Native skill management and third-party
+`mcpServers` settings remain separate; configure third-party servers through the adapter's own tooling.
+
+When switching this pane between native and ACP agents, choose whether to carry a conversation recap. The agent
+you are leaving generates it, and the next user message delivers it as reference context to the target. Declining
+keeps the target's existing conversation without adding a recap; cancellation or a failed recap keeps the source
+agent active. Explicit `--resume` continues the target session without the handoff question.
 
 ### Config File
 
@@ -974,6 +999,4 @@ MandoCode exists partly to prove the point: you can build a full-featured, agent
 
 ## Support MandoCode
 
-If MandoCode helps your workflow, you can support its development by buying me a coffee.
-
-<a href="https://buymeacoffee.com/devmando"><img src="https://img.shields.io/badge/Buy_Me_a_Coffee-Support-FFDD00?logo=buymeacoffee&logoColor=black" alt="Support MandoCode on Buy Me a Coffee"></a>
+If MandoCode helps your workflow, you can support its development by [buying me a coffee](https://buymeacoffee.com/devmando).

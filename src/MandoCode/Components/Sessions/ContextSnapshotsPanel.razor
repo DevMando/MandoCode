@@ -65,9 +65,10 @@
            OnChanged="InputChanged"
            OnSubmit="InputSubmitted" /></div>
       </Box>
-      @Wrapped("Type a name, or leave it blank for an AI title. Tab moves to the model and buttons.", Color.Grey70)
+      @Wrapped(Summarize is null ? "Type a name, or leave it blank for an AI title. Tab moves to the model and buttons." : "Type a name, or leave it blank for a conversation title.", Color.Grey70)
       @Wrapped("Creates a saved summary of this conversation. Your agent's current context stays intact.", Color.Grey70)
-      @Button("Model: " + _model, ShowModels) @Button("Create", Create) @Button("Back", Back)
+      @if (Summarize is null) { @Button("Model: " + _model, ShowModels) } else { @Wrapped("Using " + CurrentModel, Color.Grey70) }
+      @Button("Create", Create) @Button("Back", Back)
      }
     </Rows>
    }
@@ -136,6 +137,7 @@
  [Parameter] public SnapshotContext Context { get; set; } = default!;
  [Parameter] public string Endpoint { get; set; } = "http://localhost:11434";
  [Parameter] public string CurrentModel { get; set; } = "";
+ [Parameter] public Func<PendingContextSnapshot, CancellationToken, Task<string>>? Summarize { get; set; }
  [Parameter] public bool StartCreating { get; set; }
  [Parameter] public bool SwitchOffer { get; set; }
  [Parameter] public int Width { get; set; } = 70;
@@ -217,7 +219,7 @@
  private int RowsVisible => Math.Max(1, Math.Min(6, (Height - 12) / 4));
  private ContextSnapshot[] Matches => Store.Items.Where(s => ($"{s.Name} {s.ProjectRoot} {s.OriginModel} {s.SummarizerModel} {s.Recap}").Contains(_query.Trim(), StringComparison.OrdinalIgnoreCase)).OrderBy(s => s.ProjectRoot, StringComparer.OrdinalIgnoreCase).ThenByDescending(s => s.CapturedAt).ToArray();
  private ContextSnapshot? Selected => _selectionId is { } id ? Matches.FirstOrDefault(s => s.Id == id) : Matches.ElementAtOrDefault(_selected);
- private string[] Actions => _busy ? ["Cancel"] : _offer ? ["Keep Memory", "Create Snapshot", "Dismiss"] : _confirmDelete ? ["Cancel", "Delete"] : _create ? ["Model: " + _model, "Create", "Back"] : ["Create Snapshot", "Import into Agent", "Delete", "Close"];
+ private string[] Actions => _busy ? ["Cancel"] : _offer ? ["Keep Memory", "Create Snapshot", "Dismiss"] : _confirmDelete ? ["Cancel", "Delete"] : _create ? (Summarize is null ? ["Model: " + _model, "Create", "Back"] : ["Create", "Back"]) : ["Create Snapshot", "Import into Agent", "Delete", "Close"];
  private RenderFragment Button(string label, Func<Task> click, int? cells = null) => @<div data-focusable="false" @onclick="@(() => Click(label, click))">@Literal(WorkspaceTabWindow.Fit((!_inputFocused && !ListFocused && !_previewFocused && Actions.ElementAtOrDefault(_action) == label ? "> " : "  ") + (cells < 20 && label == "Create Snapshot" ? "Create" : cells < 21 && label == "Import into Agent" ? "Import" : label), cells ?? (Width - 4)), !_inputFocused && !ListFocused && !_previewFocused && Actions.ElementAtOrDefault(_action) == label ? Color.Black : PaneColors.For(Pane, label == "Delete" ? Color.Red : Color.Grey85), !_inputFocused && !ListFocused && !_previewFocused && Actions.ElementAtOrDefault(_action) == label ? Color.DeepSkyBlue1 : new Color(22, 26, 30))</div>;
  private RenderFragment Wrapped(string value, Color color) => @<Rows>@foreach (var line in AgentSettingsDraft.Wrap(value, Math.Max(1, Width - 4))) { @Literal(line, PaneColors.For(Pane, color)) }</Rows>;
  private RenderFragment Literal(string text, Color color, Color? background = null) => @<RenderableContent Content="@(new Text(text, new Style(color, background)))" />;
@@ -229,7 +231,7 @@
   _model = CurrentModel; _models = [_model]; _create = StartCreating; _offer = SwitchOffer;
   _inputFocused = !_offer;
   _status = Store.LoadError is { } error ? "Could not load saved snapshots: " + error : ""; _error = Store.LoadError is not null;
-  Store.Changed += StoreChanged; _ = LoadModels(); _ = Animate();
+  Store.Changed += StoreChanged; if (Summarize is null) _ = LoadModels(); _ = Animate();
  }
  private void StoreChanged() { if (!_disposed) _ = InvokeAsync(() => { ResetBrowser(_selectionId); StateHasChanged(); }); }
  protected override void OnParametersSet() { if (ExplorerFocus is not null) { ExplorerFocus.NavigateTab = Cycle; ExplorerFocus.FocusExplorer = FocusPanel; } }
@@ -304,7 +306,7 @@
    if (ListFocused) { if (DisplayRows.ElementAtOrDefault(_listRow) is { Item: null } group) await ToggleProject(group.Project); else await Import(); return; }
    if (_offer) { if (_action == 0) await KeepMemory(); else if (_action == 1) await BeginCreate(); else await Close(); }
    else if (_confirmDelete) { if (_action == 1) await Delete(); else await CancelDelete(); }
-   else if (_create) { if (_action == 0) await ShowModels(); else if (_action == 1) await Create(); else await Back(); }
+   else if (_create) { if (Summarize is not null) { if (_action == 0) await Create(); else await Back(); } else if (_action == 0) await ShowModels(); else if (_action == 1) await Create(); else await Back(); }
    else { if (_action == 0) await BeginCreate(); else if (_action == 1) await Import(); else if (_action == 2) await ConfirmDelete(); else await Close(); }
   }
  }
@@ -336,9 +338,10 @@
  }
  private async Task Generate(PendingContextSnapshot pending, string name, string model, CancellationTokenSource operation) {
   try {
-   var recap = await SnapshotEnhancer.SummarizeAsync(Endpoint, model, pending.History, operation.Token);
+   var recap = Summarize is null ? await SnapshotEnhancer.SummarizeAsync(Endpoint, model, pending.History, operation.Token)
+    : await Summarize(pending, operation.Token);
    if (string.IsNullOrWhiteSpace(recap)) throw new IOException("The model returned an empty summary. Try again or choose another model.");
-   if (name.Length == 0) name = await SnapshotEnhancer.SuggestNameAsync(Endpoint, model, recap, Store.Items.Select(s => s.Name).ToArray(), operation.Token) ?? "Conversation with " + pending.OriginModel;
+   if (name.Length == 0) name = Summarize is null ? await SnapshotEnhancer.SuggestNameAsync(Endpoint, model, recap, Store.Items.Select(s => s.Name).ToArray(), operation.Token) ?? "Conversation with " + pending.OriginModel : "Conversation with " + pending.OriginModel;
    operation.Token.ThrowIfCancellationRequested();
    var snapshot = new ContextSnapshot(Guid.NewGuid(), DateTimeOffset.UtcNow, SnapshotNaming.MakeUnique(name, Store.Items.Select(s => s.Name).ToArray()), pending.OriginModel, model, recap, pending.MessageCount, pending.ProjectRoot);
    Store.Add(snapshot);

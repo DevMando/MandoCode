@@ -47,7 +47,7 @@ public sealed class CliAgentTools(AgentPane self, CliDelegations jobs)
         var ask = pane.AskPeer;
         if (ask is null) return "That agent is still starting or has closed.";
         var request = new CliPeerRequest(self.Name, question, CliAgentCallChain.Capture, cancellationToken);
-        self.Session.AppendAgentExchange($"{CliAgentPresentation.PlainName(pane.Name)} · Asked\n{CliAgentPresentation.PlainName(self.Name)} → {CliAgentPresentation.PlainName(pane.Name)}\n\n{question}", Color.Purple, request.InteractionId, "Waiting for reply");
+        self.Session.AppendAgentRequest(self.Name, pane.Name, question, request.InteractionId, "Waiting for reply");
         CliPeerAnswer answer;
         try { answer = await ask(request); }
         catch (Exception ex)
@@ -55,7 +55,7 @@ public sealed class CliAgentTools(AgentPane self, CliDelegations jobs)
             self.Session.AppendAgentDetail(request.InteractionId, $"{CliAgentPresentation.PlainName(pane.Name)} · Question", new Text(ex.Message), "Failed", problem: true);
             throw;
         }
-        self.Session.AppendAgentDetail(request.InteractionId, $"{CliAgentPresentation.PlainName(pane.Name)} · Question", CliAgentExchangeRenderer.Result($"{CliAgentPresentation.Name(pane.Name)} → {CliAgentPresentation.Name(self.Name)} · {(answer.Answered ? "Reply" : "Could not answer")}", answer.Text, answer.Answered, self.Services.GetRequiredService<ProjectRootAccessor>().ProjectRoot, headingIsMarkup: true), answer.Answered ? "Completed" : "Failed", !answer.Answered);
+        self.Session.AppendAgentDetail(request.InteractionId, $"{CliAgentPresentation.PlainName(pane.Name)} · Question", CliAgentExchangeRenderer.Section(answer.Answered ? "Reply" : "Could not answer", answer.Text, self.Services.GetRequiredService<ProjectRootAccessor>().ProjectRoot), answer.Answered ? "Completed" : "Failed", !answer.Answered);
         return answer.Answered ? $"{pane.Name} replied:\n{answer.Text}" : $"{pane.Name} could not answer: {answer.Text}. Use get_agent_status or read_agent_transcript instead.";
     }
     [Description("DEFAULT for independent work the user requests from another agent: hands research or an implementation task to an idle agent and returns immediately after acceptance, without waiting. Use ask_agent_async for an independent question and request_agent_review for a read-only review. The agent uses its own context, tools, and approval gates. Include the goal, context, constraints, expected output, and clear file ownership if it may edit files. Finish your handoff and continue with the user; completion is reported automatically. Use check_delegations when the user asks for progress, rather than polling. Do not assume success or do dependent work before the result arrives. Use ask_agent_and_wait only when you need its answer to continue the current request. A mention alone is not permission to delegate; busy agents are not interrupted.")]
@@ -75,8 +75,8 @@ public sealed class CliAgentTools(AgentPane self, CliDelegations jobs)
         if (string.IsNullOrWhiteSpace(message)) return "Provide a message.";
         var id = jobs.Post(pane.PersistKey, $"From agent {self.Name}:\n{message}");
         var exchangeId = self.Session.CurrentAgentExchangeFor(pane.Name) ?? id;
-        self.Session.AppendAgentExchange($"{CliAgentPresentation.PlainName(pane.Name)} · Message sent · {id}\n{CliAgentPresentation.PlainName(self.Name)} → {CliAgentPresentation.PlainName(pane.Name)}\n\n{message}", Color.Purple, exchangeId, exchangeId == id ? "Delivered" : null);
-        pane.Session.AppendAgentExchange($"{CliAgentPresentation.PlainName(self.Name)} · Message received · {id}\n{CliAgentPresentation.PlainName(self.Name)} → {CliAgentPresentation.PlainName(pane.Name)}\n\n{message}\nQueued for the next turn; no reply requested.", Color.Purple, exchangeId, exchangeId == id ? "Queued" : null);
+        self.Session.AppendAgentRequest(self.Name, pane.Name, message, exchangeId, exchangeId == id ? "Queued" : null, "message");
+        pane.Session.AppendAgentRequest(self.Name, pane.Name, message + "\n\nQueued for the next turn; no reply requested.", exchangeId, exchangeId == id ? "Queued" : null, "message");
         return $"Message {id} delivered to {pane.Name}'s inbox for its next turn. No reply requested.";
     }
     [Description("Queues revised requirements or extra context for one of your background interactions, by ID. Returns immediately. The receiving agent reads it at its NEXT turn; this does not rewrite or interrupt its active request. Cancel and reassign if current work must stop.")]
@@ -98,7 +98,6 @@ public sealed class CliAgentTools(AgentPane self, CliDelegations jobs)
     }
     [Description("Explicitly WAITS for a background interaction you assigned when its result is now needed to continue. Timeout defaults to 30 seconds and is capped at 120; timing out or cancelling this wait does not cancel the job. Avoid polling in a loop; results are reported automatically.")]
     public Task<string> WaitForAgentJob(string id, int timeoutSeconds = 30, CancellationToken cancellationToken = default) => jobs.Wait(self.PersistKey, id, timeoutSeconds, cancellationToken);
-    private static string BackgroundLabel(string kind) => kind switch { "question" => "Asked", "review" => "Review requested", "handoff" => "Handed off", _ => "Delegated" };
     private async Task<string> StartBackground(string name, string task, string kind, CancellationToken cancellationToken)
     {
         var (pane, error) = Target(name, task);
@@ -109,7 +108,7 @@ public sealed class CliAgentTools(AgentPane self, CliDelegations jobs)
         var cancellation = new CancellationTokenSource();
         var job = jobs.Open(self, pane, task, kind, "Sent", cancellation);
         var request = new CliPeerRequest(self.Name, task, CliAgentCallChain.Capture, cancellation.Token) { IsDelegation = true, InteractionId = job.Id, Kind = kind };
-        self.Session.AppendAgentExchange($"{CliAgentPresentation.PlainName(pane.Name)} · {BackgroundLabel(kind)} · {job.Id}\n{CliAgentPresentation.PlainName(self.Name)} → {CliAgentPresentation.PlainName(pane.Name)}\n\n{task}\nThe reply will arrive later; you can keep chatting.", Color.Purple, job.Id, "Sent");
+        self.Session.AppendAgentRequest(self.Name, pane.Name, task, job.Id, "Sent", kind);
         Task<CliPeerAnswer> pending;
         bool claim;
         try
@@ -131,7 +130,7 @@ public sealed class CliAgentTools(AgentPane self, CliDelegations jobs)
             return $"Interaction {job.Id} declined: {refusal}";
         }
         jobs.Working(job);
-        self.Session.AppendAgentExchange($"{CliAgentPresentation.PlainName(pane.Name)} accepted {job.Id}", Color.Purple, job.Id, "Working in background");
+        self.Session.SetAgentExchangeStatus(job.Id, "Working in background");
         _ = CompleteAsync(job, pending);
         return $"Interaction {job.Id} handed to {pane.Name} ({kind}). Tell the user that the other agent is working and they can keep chatting. Finish this handoff turn; do not say you are waiting or call wait_for_agent_job unless the answer is needed to continue. The result arrives later. check_delegations reports progress.";
     }

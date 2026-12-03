@@ -4,7 +4,7 @@ namespace MandoCode.Services.Acp;
 
 /// <summary>
 /// Moves one pane between running MandoCode's own agent and running an external ACP agent. The native session
-/// (conversation, model, MCP) is not touched in either direction, and nothing is passed between the two.
+/// (conversation, model, MCP) is not touched in either direction, while the host may queue an explicitly selected recap for the next request.
 /// </summary>
 public static class AcpPaneMode
 {

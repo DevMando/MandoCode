@@ -81,12 +81,10 @@ public sealed class CliDelegations : IDisposable
         var succeeded = finished.State == "Completed";
         try
         {
-            var title = $"{CliAgentPresentation.PlainName(job.ToName)} · {job.Kind} · {job.Id}";
-            var heading = $"{CliAgentPresentation.Name(job.ToName)} → {CliAgentPresentation.Name(from.Name)} · {finished.State} · {job.Id}";
+            var title = CliAgentExchangeRenderer.Title(from.Name, job.ToName, job.Kind);
             var agentNames = new CliAgentDirectory(from).All.Select(pane => pane.Name).ToArray();
-            var details = CliAgentExchangeRenderer.Result(
-                heading, answer.Text, succeeded, entry.ProjectRoot,
-                headingIsMarkup: true, agentNames: agentNames);
+            var details = CliAgentExchangeRenderer.Section(
+                succeeded ? "Reply" : finished.State, answer.Text, entry.ProjectRoot, agentNames);
             from.Session.AppendAgentDetail(job.Id, title, details, finished.State, !succeeded);
         }
         finally

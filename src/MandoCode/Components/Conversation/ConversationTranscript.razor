@@ -11,7 +11,7 @@
         <WorkspaceButton @key="entry.Id" Parts="@ExchangeParts(exchange)" OnClick="@(() => OnAgentToggle.InvokeAsync(exchange))" />
         @if (exchange.Expanded && Details.TryGetValue(exchange, out var details))
         {
-            <Markup Content="@($"Started {exchange.CreatedAt.ToLocalTime():g} · Updated {exchange.UpdatedAt.ToLocalTime():T}")" Foreground="Spectre.Console.Color.Grey" />
+            <Markup Content="@exchange.TimingSummary" Foreground="Spectre.Console.Color.Grey" />
             <ConversationTranscript @key="(exchange.Id, details.Length, details.LastOrDefault()?.Id)" Entries="details" Details="Details" OnAgentToggle="OnAgentToggle" OnToolToggle="OnToolToggle" />
         }
     }

@@ -157,7 +157,7 @@ public partial class App
                 IsAcpPane ? $"ACP · {_acp?.AgentTitle ?? Pane!.AcpAgentName}" : Config.GetEffectiveModelName(), args);
             return CliCommandResult.Continue;
         }
-        if (command is "context-snap-create" or "context-snap-import") { await CaptureSnapshot(); await ShowSnapshots(command == "context-snap-create"); return CliCommandResult.Continue; }
+        if (command is "context-snap-create" or "context-snap-import" or "context-snapshot") { await CaptureSnapshot(); await ShowSnapshots(command == "context-snap-create"); return CliCommandResult.Continue; }
         if (command == "agent-settings") { _isProcessing = false; await ToggleSettings(); return CliCommandResult.Continue; }
         if (command == "agent-file-explorer")
         {

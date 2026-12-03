@@ -1006,7 +1006,6 @@ public class AcpPaneWorkspaceTests
     [InlineData("k", "/skills")]
     [InlineData("m", "/mcp")]
     [InlineData("h", "/history")]
-    [InlineData("c", "/context-snap-import")]
     public async Task BlockedAltShortcuts_InAnAcpPane_SubmitTheExplainingCommand_AndOpenNothing(string key, string command)
     {
         await using var services = Services();
@@ -1046,7 +1045,9 @@ public class AcpPaneWorkspaceTests
     [InlineData("plan fix the bug", true)]
     [InlineData("plan-resume", true)]
     [InlineData("compact", false)]
-    [InlineData("context-snap-create", true)]
+    [InlineData("context-snap-create", false)]
+    [InlineData("context-snap-import", false)]
+    [InlineData("context-snapshot", false)]
     [InlineData("force-skill x", true)]
     [InlineData("setup", true)]
     [InlineData("retry", true)]
@@ -1116,7 +1117,6 @@ public sealed class AcpPaneRestrictionsTests
     [Theory]
     [InlineData("s", "/agent-settings")]
     [InlineData("S", "/agent-settings")]
-    [InlineData("c", "/context-snap-import")]
     [InlineData("k", "/skills")]
     [InlineData("m", "/mcp")]
     [InlineData("h", "/history")]
@@ -1127,6 +1127,7 @@ public sealed class AcpPaneRestrictionsTests
     }
 
     [Theory]
+    [InlineData("c")]
     [InlineData("n")]
     [InlineData("w")]
     [InlineData("e")]
@@ -1144,5 +1145,5 @@ public sealed class AcpPaneRestrictionsTests
     }
 
     [Fact]
-    public void ThePicker_ShowsNoAgentsGroup() => Assert.False(AcpPaneRestrictions.PickerShowsAgents);
+    public void ThePicker_HidesAgentsWithoutAHostBridge() => Assert.False(AcpPaneRestrictions.PickerShowsAgents(null));
 }
