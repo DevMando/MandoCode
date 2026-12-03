@@ -32,6 +32,13 @@ class Program
         Console.OutputEncoding = Encoding.UTF8;
         Console.InputEncoding = Encoding.UTF8;
 
+        // Internal stdio endpoint: never start the TUI or write status text to stdout.
+        if (args is ["--acp-mcp-bridge"])
+        {
+            Environment.ExitCode = await Services.Acp.AcpMcpProxy.RunAsync();
+            return;
+        }
+
         // Handle config commands first
         if (args.Length > 0 && args[0].ToLower() == "--config")
         {

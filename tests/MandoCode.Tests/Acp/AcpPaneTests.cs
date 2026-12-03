@@ -1144,5 +1144,5 @@ public sealed class AcpPaneRestrictionsTests
     }
 
     [Fact]
-    public void ThePicker_ShowsNoAgentsGroup() => Assert.False(AcpPaneRestrictions.PickerShowsAgents);
+    public void ThePicker_HidesAgentsWithoutAHostBridge() => Assert.False(AcpPaneRestrictions.PickerShowsAgents(null));
 }

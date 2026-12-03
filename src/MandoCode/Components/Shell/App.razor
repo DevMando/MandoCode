@@ -393,10 +393,10 @@
         {
             await InvokeAsync(() =>
             {
-                if (IsAcpPane)
+                if (IsAcpPane && (request.Kind == "review" || _acp?.Status != MandoCode.Services.Acp.AcpRuntimeStatus.Ready))
                 {
                     request.Accepted.TrySetResult(false);
-                    request.Completion.TrySetResult(new(false, "This agent is currently running an external ACP agent and cannot take requests from other agents."));
+                    request.Completion.TrySetResult(new(false, request.Kind == "review" ? "This ACP agent cannot enforce a read-only review. Ask a native agent to review instead." : "This ACP agent is not connected. Restart it before sending a request."));
                     return;
                 }
                 if (_paneStopped || Pane?.IsBusy?.Invoke() != false || Pane.IsAwaitingInput?.Invoke() == true ||
@@ -1365,10 +1365,15 @@
                 using var peerTranscript = Pane!.Session.CaptureAgentExchange(peerRequest.InteractionId, peerRequest.From);
                 try
                 {
-                    input = Delegations.WithInbox(Pane!.PersistKey, input);
-                    _messages.Add(new ChatMsg { Role = "user", Text = input });
                     var before = _messages.Count;
-                    await ProcessDirectRequestAsync(input, cancellationToken: peerRequest.Cancellation);
+                    if (IsAcpPane) await ProcessAcpRequestAsync(input, peerRequest.Cancellation);
+                    else
+                    {
+                        input = Delegations.WithInbox(Pane!.PersistKey, input);
+                        _messages.Add(new ChatMsg { Role = "user", Text = input });
+                        before = _messages.Count;
+                        await ProcessDirectRequestAsync(input, cancellationToken: peerRequest.Cancellation);
+                    }
                     var answer = _lastCompletedReply ?? string.Join("\n", _messages.Skip(before).Where(m => m.Role == "assistant").Select(m => m.Text));
                     var outcome = _lastRequestError is not null ? new CliPeerAnswer(false, _lastRequestError) :
                         string.IsNullOrWhiteSpace(answer) ? new(false, "The model returned no answer.") : new(true, answer);

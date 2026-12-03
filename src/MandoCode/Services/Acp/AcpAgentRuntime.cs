@@ -107,6 +107,7 @@ public sealed class AcpAgentRuntime : IAcpAgentRuntime
     private readonly Action<string, string>? _extensionDump;
     private readonly AcpResumeRequest? _resume;
     private readonly Action<SessionUpdate>? _history;
+    private readonly IReadOnlyList<McpServer> _mcpServers;
     private readonly List<string> _warnings = [];
     private readonly object _gate = new();
 
@@ -127,11 +128,13 @@ public sealed class AcpAgentRuntime : IAcpAgentRuntime
         IAcpClientHandler? handler = null,
         Action<string, string>? extensionDump = null,
         AcpResumeRequest? resume = null,
-        Action<SessionUpdate>? history = null)
+        Action<SessionUpdate>? history = null,
+        IReadOnlyList<McpServer>? mcpServers = null)
     {
         _extensionDump = extensionDump;
         _resume = resume;
         _history = history;
+        _mcpServers = mcpServers ?? [];
         _handler = handler ?? new DenyAllClientHandler();
         AgentName = agentName;
         _config = config;
@@ -291,10 +294,10 @@ public sealed class AcpAgentRuntime : IAcpAgentRuntime
             try
             {
                 if (capabilities.SessionCapabilities.CanResume())
-                    return (await client.ResumeSessionAsync(resume.SessionId, _workingDirectory, cancellationToken).ConfigureAwait(false), AcpSessionOrigin.Resumed);
+                    return (await client.ResumeSessionAsync(resume.SessionId, _workingDirectory, cancellationToken, _mcpServers).ConfigureAwait(false), AcpSessionOrigin.Resumed);
 
                 if (capabilities.LoadSession)
-                    return (await client.LoadSessionAsync(resume.SessionId, _workingDirectory, _history ?? (_ => { }), cancellationToken).ConfigureAwait(false), AcpSessionOrigin.Loaded);
+                    return (await client.LoadSessionAsync(resume.SessionId, _workingDirectory, _history ?? (_ => { }), cancellationToken, _mcpServers).ConfigureAwait(false), AcpSessionOrigin.Loaded);
 
                 AddWarning("The agent can neither resume nor load sessions, so a new session was started.");
             }
@@ -304,7 +307,7 @@ public sealed class AcpAgentRuntime : IAcpAgentRuntime
             }
         }
 
-        return (await client.NewSessionAsync(_workingDirectory, cancellationToken).ConfigureAwait(false), AcpSessionOrigin.New);
+        return (await client.NewSessionAsync(_workingDirectory, cancellationToken, _mcpServers).ConfigureAwait(false), AcpSessionOrigin.New);
     }
 
     public async Task<bool> NewConversationAsync(CancellationToken cancellationToken)
@@ -330,7 +333,7 @@ public sealed class AcpAgentRuntime : IAcpAgentRuntime
             }
         }
 
-        var session = await client.NewSessionAsync(_workingDirectory, cancellationToken).ConfigureAwait(false);
+        var session = await client.NewSessionAsync(_workingDirectory, cancellationToken, _mcpServers).ConfigureAwait(false);
         session.StateChanged += () => Changed?.Invoke();
         _session = session;
         SessionOrigin = AcpSessionOrigin.New;
@@ -613,11 +616,15 @@ public sealed class AcpRuntimeHolder : IAsyncDisposable
     public bool IsAcpPane { get; set; }
 
     public IAcpAgentRuntime? Runtime { get; set; }
+    public AcpMcpBridge? Bridge { get; set; }
 
     public async ValueTask DisposeAsync()
     {
         var runtime = Runtime;
         Runtime = null;
+        var bridge = Bridge;
+        Bridge = null;
+        if (bridge is not null) await bridge.DisposeAsync().ConfigureAwait(false);
         if (runtime is not null)
             await runtime.DisposeAsync().ConfigureAwait(false);
     }

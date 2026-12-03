@@ -526,6 +526,18 @@ re-read files before the next request. `/clear` starts a fresh ACP conversation 
 `/agent-acp <name> --resume` requests the remembered session for this folder; `/agent-acp sessions` lists available
 sessions when supported. Agent memory and session continuation depend on the adapter.
 
+ACP agents receive a built-in `mandocode` MCP server for the open-agent directory, collaboration, and saved
+conversation snapshots. Type `@`, then Tab to select another agent. Try `Ask @Ares what it found and let me know
+later.` Each agent keeps its own project and approvals; busy agents are not interrupted, and mentions alone do not
+start work. ACP agents can receive questions and tasks from other agents. Use a native agent for read-only reviews,
+since MandoCode cannot enforce an external agent's editing permissions.
+
+Ask the ACP agent to list, read, or save a conversation snapshot with the bridge's `list_snapshots`, `read_snapshot`,
+and `create_snapshot` tools. Snapshots store a supplied recap with its source project; they do not restore native
+history. The bridge is private to that pane and replaced on restart or folder change. Set `"mandoCodeMcp": false` in
+an `acpAgents` entry to disable it. Native skills and third-party `mcpServers` configuration are not forwarded to
+external agents; configure those through the adapter's own tooling.
+
 ### Config File
 
 Located at `~/.mandocode/config.json`

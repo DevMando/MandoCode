@@ -1,0 +1,135 @@
+using System.IO.Pipes;
+using System.Text;
+using MandoCode.Services;
+using MandoCode.Services.Acp;
+using Microsoft.Extensions.DependencyInjection;
+using ModelContextProtocol.Client;
+using ModelContextProtocol.Protocol;
+using Xunit;
+
+namespace MandoCode.Tests.Acp;
+
+[Collection("TUI console routing")]
+public class AcpMcpBridgeTests
+{
+    private static StdioClientTransport Transport(AcpMcpBridge bridge) => new(new StdioClientTransportOptions
+    {
+        Name = "bridge-test", Command = bridge.Descriptor.Command, Arguments = bridge.Descriptor.Args.ToArray(),
+        EnvironmentVariables = bridge.Descriptor.Env.ToDictionary(e => e.Name, e => (string?)e.Value)
+    });
+    private static string Text(CallToolResult result) => string.Join("\n", result.Content.OfType<TextContentBlock>().Select(c => c.Text));
+
+    [Fact]
+    public async Task RealStdioHelper_ExposesTools_OnlyDuringAnOwnedTurn_AndRevokesOnClose()
+    {
+        await using var services = AcpTestHost.Services(configure: s => s.AddSingleton(new SnapshotStore(null)));
+        var workspace = services.GetRequiredService<AgentWorkspace>();
+        var self = workspace.Add(acpAgent: "codex");
+        var peer = workspace.Add();
+        peer.Name = "Teammate";
+        await using var bridge = new AcpMcpBridge(self, services.GetRequiredService<CliDelegations>(), services.GetRequiredService<SnapshotStore>());
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(25));
+        await using var client = await McpClient.CreateAsync(Transport(bridge), cancellationToken: timeout.Token);
+        var tools = await client.ListToolsAsync(cancellationToken: timeout.Token);
+        Assert.Contains(tools, t => t.Name == "list_agents");
+        Assert.Contains(tools, t => t.Name == "delegate_to_agent");
+        Assert.Contains(tools, t => t.Name == "create_snapshot");
+        var idle = await client.CallToolAsync("list_agents", cancellationToken: timeout.Token);
+        Assert.True(idle.IsError);
+        using (bridge.BeginTurn(timeout.Token))
+        {
+            var result = await client.CallToolAsync("list_agents", cancellationToken: timeout.Token);
+            Assert.NotEqual(true, result.IsError);
+            Assert.Contains("Teammate", Text(result));
+            Assert.DoesNotContain("Agent codex", Text(result));
+        }
+        Assert.True((await client.CallToolAsync("list_agents", cancellationToken: timeout.Token)).IsError);
+        await bridge.DisposeAsync();
+        await Assert.ThrowsAnyAsync<Exception>(() => client.ListToolsAsync(cancellationToken: timeout.Token).AsTask());
+    }
+
+    [Fact]
+    public async Task Collaboration_UsesThePaneIdentityAndCallChain_AndSnapshotsUseItsProject()
+    {
+        await using var services = AcpTestHost.Services(configure: s => s.AddSingleton(new SnapshotStore(null)));
+        var workspace = services.GetRequiredService<AgentWorkspace>();
+        var self = workspace.Add(acpAgent: "codex");
+        var peer = workspace.Add();
+        peer.Name = "Peer";
+        CliPeerRequest? received = null;
+        peer.AskPeer = request => { received = request; return Task.FromResult(new CliPeerAnswer(true, "orange comet")); };
+        var store = services.GetRequiredService<SnapshotStore>();
+        await using var bridge = new AcpMcpBridge(self, services.GetRequiredService<CliDelegations>(), store);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(25));
+        await using var client = await McpClient.CreateAsync(Transport(bridge), cancellationToken: timeout.Token);
+        using (CliAgentCallChain.Enter(self.PersistKey))
+        using (bridge.BeginTurn(timeout.Token))
+        {
+            var reply = await client.CallToolAsync("ask_agent_and_wait", new Dictionary<string, object?> { ["name"] = "Peer", ["question"] = "What is the phrase?" }, cancellationToken: timeout.Token);
+            Assert.Contains("orange comet", Text(reply));
+            Assert.NotNull(received);
+            Assert.Equal(self.Name, received.From);
+            Assert.Equal(new[] { self.PersistKey }, received.Chain);
+            var saved = await client.CallToolAsync("create_snapshot", new Dictionary<string, object?> { ["name"] = "Progress", ["summary"] = "Remember orange comet." }, cancellationToken: timeout.Token);
+            Assert.NotEqual(true, saved.IsError);
+            var snapshot = Assert.Single(store.Items);
+            Assert.Equal(self.Services.GetRequiredService<ProjectRootAccessor>().ProjectRoot, snapshot.ProjectRoot);
+            var read = await client.CallToolAsync("read_snapshot", new Dictionary<string, object?> { ["id"] = snapshot.Id.ToString() }, cancellationToken: timeout.Token);
+            Assert.Contains("Remember orange comet.", Text(read));
+            var invalid = await client.CallToolAsync("create_snapshot", new Dictionary<string, object?> { ["name"] = "", ["summary"] = "x" }, cancellationToken: timeout.Token);
+            Assert.True(invalid.IsError);
+            Assert.Single(store.Items);
+        }
+        using (CliAgentCallChain.Enter(peer.PersistKey))
+        using (CliAgentCallChain.Enter(self.PersistKey))
+        using (bridge.BeginTurn(timeout.Token))
+        {
+            received = null;
+            var rejected = await client.CallToolAsync("ask_agent_and_wait", new Dictionary<string, object?> { ["name"] = "Peer", ["question"] = "Loop?" }, cancellationToken: timeout.Token);
+            Assert.Null(received);
+            Assert.DoesNotContain("orange comet", Text(rejected));
+        }
+    }
+
+    [Fact]
+    public async Task EndingTheTurn_CancelsAnOutstandingPeerRequest_AndAllowsTheNextTurn()
+    {
+        await using var services = AcpTestHost.Services();
+        var workspace = services.GetRequiredService<AgentWorkspace>();
+        var self = workspace.Add(acpAgent: "codex");
+        var peer = workspace.Add();
+        peer.Name = "Peer";
+        var received = new TaskCompletionSource<CliPeerRequest>(TaskCreationOptions.RunContinuationsAsynchronously);
+        peer.AskPeer = async request =>
+        {
+            received.TrySetResult(request);
+            await Task.Delay(Timeout.InfiniteTimeSpan, request.Cancellation);
+            return new CliPeerAnswer(false, "Cancelled");
+        };
+        await using var bridge = new AcpMcpBridge(self, services.GetRequiredService<CliDelegations>(), new SnapshotStore(null));
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        await using var client = await McpClient.CreateAsync(Transport(bridge), cancellationToken: timeout.Token);
+        var turn = bridge.BeginTurn(timeout.Token);
+        var pending = client.CallToolAsync("ask_agent_and_wait", new Dictionary<string, object?> { ["name"] = "Peer", ["question"] = "Wait" }, cancellationToken: timeout.Token);
+        var request = await received.Task.WaitAsync(timeout.Token);
+        turn.Dispose();
+        Assert.True(request.Cancellation.IsCancellationRequested);
+        Assert.True((await pending).IsError);
+        using (bridge.BeginTurn(timeout.Token))
+            Assert.NotEqual(true, (await client.CallToolAsync("list_agents", cancellationToken: timeout.Token)).IsError);
+    }
+
+    [Fact]
+    public async Task WrongCredential_IsRejectedBeforeMcpInitialization()
+    {
+        await using var services = AcpTestHost.Services();
+        var self = services.GetRequiredService<AgentWorkspace>().Add(acpAgent: "codex");
+        await using var bridge = new AcpMcpBridge(self, services.GetRequiredService<CliDelegations>(), new SnapshotStore(null));
+        var pipeName = bridge.Descriptor.Env.First(e => e.Name == "MANDOCODE_ACP_MCP_PIPE").Value;
+        await using var pipe = new NamedPipeClientStream(".", pipeName, PipeDirection.InOut, PipeOptions.Asynchronous);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        await pipe.ConnectAsync(timeout.Token);
+        await pipe.WriteAsync(Encoding.ASCII.GetBytes(new string('0', 64)), timeout.Token);
+        Assert.Equal(0, await pipe.ReadAsync(new byte[1], timeout.Token));
+    }
+}

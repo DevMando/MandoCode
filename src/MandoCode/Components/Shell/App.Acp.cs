@@ -32,7 +32,7 @@ public partial class App
     private Task<bool>? _acpStart;
 
     /// <summary>
-    /// Startup of an ACP pane: no Ollama, no model check, no MCP; just the agent. The connection runs in the
+    /// Startup of an ACP pane: no Ollama or model check; the agent receives only the built-in host MCP bridge. The connection runs in the
     /// background so the pane never waits on the agent to take focus, input and Alt+arrows.
     /// </summary>
     private async Task InitializeAcpAsync()
@@ -89,6 +89,9 @@ public partial class App
         var resume = folderChange is null ? TakeResumeRequest() : folderChange.Resume;
         // The visible transcript already contains these messages during a folder change; don't replay them twice.
         _acpHistory = resume is null || folderChange is not null ? null : new AcpHistoryCollector();
+        var holder = Pane.Services.GetRequiredService<AcpRuntimeHolder>();
+        var bridge = entry.MandoCodeMcp ? new AcpMcpBridge(Pane, Pane.Services.GetRequiredService<CliDelegations>(), Pane.Services.GetRequiredService<SnapshotStore>()) : null;
+        holder.Bridge = bridge;
         var runtime = new AcpAgentRuntime(
             name, entry, ProjectRoot.ProjectRoot,
             new AcpAgentLauncher(new FileTrustStore()),
@@ -107,7 +110,8 @@ public partial class App
                 Print(new Text($"[acp extension] {method}: {content}", new Style(Color.Grey)));
             },
             resume: resume,
-            history: _acpHistory is { } history ? history.Add : null);
+            history: _acpHistory is { } history ? history.Add : null,
+            mcpServers: bridge is null ? [] : [bridge.Descriptor]);
         _acp = runtime;
         Pane.Services.GetRequiredService<AcpRuntimeHolder>().Runtime = runtime;
         runtime.Changed += OnAcpChanged;
@@ -123,6 +127,11 @@ public partial class App
             {
                 if (folderChange is not null) await CompleteAcpFolderChangeAsync(runtime, folderChange);
                 else AnnounceSession(runtime);
+            }
+            if (!started && ReferenceEquals(holder.Bridge, bridge))
+            {
+                holder.Bridge = null;
+                if (bridge is not null) await bridge.DisposeAsync();
             }
             return started;
         }
@@ -293,7 +302,14 @@ public partial class App
         try { _acpStartCts?.Cancel(); } catch (ObjectDisposedException) { }
         var old = _acp;
         _acp = null;
-        if (Pane is not null) Pane.Services.GetRequiredService<AcpRuntimeHolder>().Runtime = null;
+        if (Pane is not null)
+        {
+            var holder = Pane.Services.GetRequiredService<AcpRuntimeHolder>();
+            holder.Runtime = null;
+            var bridge = holder.Bridge;
+            holder.Bridge = null;
+            if (bridge is not null) await bridge.DisposeAsync();
+        }
         if (old is not null)
         {
             old.Changed -= OnAcpChanged;
@@ -307,7 +323,7 @@ public partial class App
     }
 
     /// <summary>One user message to the external agent. Mirrors ProcessDirectRequestAsync's frame; the turn itself is AcpTurnDriver.</summary>
-    private async Task ProcessAcpRequestAsync(string input)
+    private async Task ProcessAcpRequestAsync(string input, CancellationToken cancellationToken = default)
     {
         _lastRequestError = null;
         _lastCompletedReply = null;
@@ -315,7 +331,7 @@ public partial class App
         (Pane?.Session ?? TuiConsole.Current)?.BeginToolTurn();
         TuiConsole.WriteLine();
 
-        _requestCts = new CancellationTokenSource();
+        _requestCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         var token = _requestCts.Token;
         StartCancelKeyListener();
 
@@ -342,8 +358,12 @@ public partial class App
 
             Spinner.Start("Thinking...");
             var driver = new AcpTurnDriver(new PaneSink(this), AcpEntry, _acpTranscript);
-            var prompt = AcpPromptBuilder.Build(input, ProjectRoot.ProjectRoot,
-                Pane?.Services.GetService<ClipboardImageStore>(), _acp.PromptCapabilities.Image);
+            var bridge = Pane?.Services.GetRequiredService<AcpRuntimeHolder>().Bridge;
+            var directory = bridge is null ? null : new CliAgentDirectory(Pane!);
+            var request = directory?.ExpandMentions(input) ?? input;
+            var prompt = AcpPromptBuilder.Build(request, ProjectRoot.ProjectRoot,
+                Pane?.Services.GetService<ClipboardImageStore>(), _acp.PromptCapabilities.Image,
+                mention => directory is not null && CliAgentDirectory.IsAgentName(mention) && directory.Resolve(mention) is { } peer && peer != Pane);
             if (_pendingAcpProjectNotice is { } notice)
             {
                 Spinner.Start("Updating project context...");
@@ -357,9 +377,17 @@ public partial class App
                 }
                 _pendingAcpProjectNotice = null;
             }
+            if (Pane is not null)
+            {
+                // Consume inbox reports only once the request is ready to send.
+                var withInbox = Pane.Services.GetRequiredService<CliDelegations>().WithInbox(Pane.PersistKey, "");
+                if (withInbox.Length > 0)
+                    prompt = [new MandoCode.Acp.Protocol.TextContent(withInbox), .. prompt];
+            }
+            using var bridgeTurn = bridge?.BeginTurn(token);
             var outcome = await driver.RunAsync(_acp, prompt, token);
 
-            _lastRequestError = outcome.Error;
+            _lastRequestError = outcome.Error ?? (outcome.Cancelled ? "Request cancelled." : null);
             if (outcome.ReplyText.Length > 0)
             {
                 _lastCompletedReply = outcome.ReplyText;

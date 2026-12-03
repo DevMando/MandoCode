@@ -310,7 +310,7 @@ public class AcpPaneAppTests
         h.Runtime.PromptCapabilities.Image = supported;
         h.Runtime.Succeed(StopReasons.EndTurn);
         await (Task)typeof(App).GetMethod("ProcessAcpRequestAsync", BindingFlags.Instance | BindingFlags.NonPublic)!
-            .Invoke(h.App, ["Describe @" + reference])!;
+            .Invoke(h.App, ["Describe @" + reference, CancellationToken.None])!;
         if (supported)
         {
             var image = Assert.Single(Assert.Single(h.Runtime.Prompts).OfType<ImageContent>());
@@ -446,15 +446,40 @@ public class AcpPaneAppTests
         var reference = h.Pane.Services.GetRequiredService<ClipboardImageStore>().Add(png);
         var command = "/review KeepCase @" + reference;
         await (Task)typeof(App).GetMethod("ProcessAcpRequestAsync", BindingFlags.Instance | BindingFlags.NonPublic)!
-            .Invoke(h.App, [command])!;
+            .Invoke(h.App, [command, CancellationToken.None])!;
         Assert.Equal(2, h.Runtime.Prompts.Count);
         Assert.Contains("Project folder changed", Assert.IsType<TextContent>(Assert.Single(h.Runtime.Prompts[0])).Text);
         Assert.Equal(command, Assert.IsType<TextContent>(h.Runtime.Prompts[1][0]).Text);
         Assert.Equal(png, Convert.FromBase64String(Assert.Single(h.Runtime.Prompts[1].OfType<ImageContent>()).Data));
         Assert.Null(Field<string?>(h.App, "_pendingAcpProjectNotice"));
         await (Task)typeof(App).GetMethod("ProcessAcpRequestAsync", BindingFlags.Instance | BindingFlags.NonPublic)!
-            .Invoke(h.App, ["next request"])!;
+            .Invoke(h.App, ["next request", CancellationToken.None])!;
         Assert.Equal(3, h.Runtime.Prompts.Count);
+    }
+
+    [Fact]
+    public async Task HostBridge_ExpandsAgentMentionsWithoutAttachingSameNamedFiles_AndDeliversInboxOnce()
+    {
+        await using var h = Harness.Create();
+        var peer = h.Services.GetRequiredService<AgentWorkspace>().Add();
+        peer.Name = "Buddy";
+        File.WriteAllText(Path.Combine(h.Folder, "Buddy"), "This is a file, not the peer.");
+        var holder = h.Pane.Services.GetRequiredService<AcpRuntimeHolder>();
+        var jobs = h.Services.GetRequiredService<CliDelegations>();
+        holder.Bridge = new AcpMcpBridge(h.Pane, jobs, new SnapshotStore(null));
+        Assert.True(AcpPaneRestrictions.PickerShowsAgents(holder));
+        jobs.Post(h.Pane.PersistKey, "Peer found orange comet.");
+        h.Runtime.Succeed(StopReasons.EndTurn);
+        await (Task)typeof(App).GetMethod("ProcessAcpRequestAsync", BindingFlags.Instance | BindingFlags.NonPublic)!
+            .Invoke(h.App, ["What is @Buddy working on?", CancellationToken.None])!;
+        var prompt = Assert.Single(h.Runtime.Prompts);
+        Assert.Empty(prompt.OfType<ResourceLink>());
+        var text = string.Join("\n", prompt.OfType<TextContent>().Select(t => t.Text));
+        Assert.Contains("Mentioned open agents (not files)", text);
+        Assert.Contains("Peer found orange comet.", text);
+        Assert.Equal("unchanged", jobs.WithInbox(h.Pane.PersistKey, "unchanged"));
+        Assert.Contains(h.AcpMessages, m => m.Role == "user" && m.Text == "What is @Buddy working on?");
+        Assert.DoesNotContain(h.AcpMessages, m => m.Text.Contains("Mentioned open agents"));
     }
 
     [Fact]
@@ -464,7 +489,7 @@ public class AcpPaneAppTests
         SetField(h.App, "_pendingAcpProjectNotice", "project update");
         h.Runtime.Succeed(StopReasons.Cancelled);
         await (Task)typeof(App).GetMethod("ProcessAcpRequestAsync", BindingFlags.Instance | BindingFlags.NonPublic)!
-            .Invoke(h.App, ["do work"])!;
+            .Invoke(h.App, ["do work", CancellationToken.None])!;
         Assert.Single(h.Runtime.Prompts);
         Assert.Equal("project update", Field<string>(h.App, "_pendingAcpProjectNotice"));
         Assert.Contains("Your request was not sent", h.Output);

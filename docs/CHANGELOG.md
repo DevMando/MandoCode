@@ -18,6 +18,8 @@ All notable changes to MandoCode will be documented in this file.
 
 ### Added
 
+- Connect ACP panes to MandoCode's open-agent directory, collaboration tools, and saved snapshots through a private built-in MCP server. Use agent mentions and exchange questions or tasks with native and ACP peers while preserving per-agent identity, call-loop protection, cancellation, and job ownership. Restarting or changing folders revokes the old bridge. Disable it per agent with `mandoCodeMcp: false`; native skills and third-party MCP settings remain separate. ACP recipients decline read-only reviews because their editing permissions cannot be enforced by MandoCode.
+
 - ACP folder changes retain the selected pane's transcript and attempt to continue its session in the new folder. If the adapter starts fresh, offer a bounded recent-text handoff or a fresh context. Send a project-change note before the next request so the agent rechecks old paths and files. Other ACP panes remain unchanged; `/clear` discards pending handoff context. Use the same concise folder-change wording as native conversations, without repeating the connection card or internal acknowledgment.
 
 - Paste clipboard images into ACP prompts with Alt+V when the connected agent advertises image support. Send in-memory PNG image blocks with text, retain per-pane attachment references and size limits, and explain unsupported agents or expired images without sending an incomplete prompt.
