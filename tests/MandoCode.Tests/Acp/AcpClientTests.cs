@@ -177,6 +177,35 @@ public class AcpClientTests : IAsyncDisposable
         Assert.Single(session.Modes!.AvailableModes);
     }
 
+    [Theory]
+    [InlineData("session/new")]
+    [InlineData("session/resume")]
+    [InlineData("session/load")]
+    public async Task SessionLifecycle_ForwardsTheSuppliedMcpDescriptors(string method)
+    {
+        var client = CreateClient();
+        await HandshakeAsync(client, """{"protocolVersion":1,"agentCapabilities":{"loadSession":true,"sessionCapabilities":{"resume":{}}}}""");
+        McpServer[] servers = [new McpServerStdio
+        {
+            Name = "mandocode", Command = "host.exe", Args = ["--acp-mcp-bridge"],
+            Env = [new() { Name = "TEST_CREDENTIAL", Value = "private" }]
+        }];
+        var request = method switch
+        {
+            "session/new" => client.NewSessionAsync("/project", mcpServers: servers),
+            "session/resume" => client.ResumeSessionAsync("existing", "/project", mcpServers: servers),
+            _ => client.LoadSessionAsync("existing", "/project", _ => { }, mcpServers: servers)
+        };
+        var message = await _peer.ReadMessageAsync();
+        Assert.Equal(method, message.GetProperty("method").GetString());
+        var server = Assert.Single(message.GetProperty("params").GetProperty("mcpServers").EnumerateArray());
+        Assert.Equal("host.exe", server.GetProperty("command").GetString());
+        Assert.Equal("--acp-mcp-bridge", server.GetProperty("args")[0].GetString());
+        Assert.Equal("private", server.GetProperty("env")[0].GetProperty("value").GetString());
+        _peer.SendResult(message.GetProperty("id"), """{"sessionId":"existing"}""");
+        await request.Within();
+    }
+
     [Fact]
     public async Task Auth_RequiredOnSessionNew_BecomesAuthException_WithTheAdvertisedMethods()
     {

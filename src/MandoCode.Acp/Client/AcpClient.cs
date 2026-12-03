@@ -100,7 +100,7 @@ public sealed class AcpClient : IAsyncDisposable
     /// Starts a session in <paramref name="workingDirectory"/>. This is also where a missing login surfaces:
     /// <see cref="AcpAuthRequiredException"/>.
     /// </summary>
-    public async Task<AcpSession> NewSessionAsync(string workingDirectory, CancellationToken cancellationToken = default)
+    public async Task<AcpSession> NewSessionAsync(string workingDirectory, CancellationToken cancellationToken = default, IReadOnlyList<McpServer>? mcpServers = null)
     {
         var initialized = Initialized ?? throw new InvalidOperationException("Call ConnectAsync first.");
 
@@ -109,7 +109,7 @@ public sealed class AcpClient : IAsyncDisposable
         {
             response = await WithTimeoutAsync("session/new", cancellationToken, token =>
                 _connection.SendRequestAsync(AcpMethods.SessionNew,
-                    new NewSessionRequest { Cwd = workingDirectory, McpServers = [] },
+                    new NewSessionRequest { Cwd = workingDirectory, McpServers = mcpServers ?? [] },
                     AcpJsonContext.Default.NewSessionRequest, AcpJsonContext.Default.NewSessionResponse, token))
                 .ConfigureAwait(false);
         }
@@ -131,7 +131,7 @@ public sealed class AcpClient : IAsyncDisposable
     /// Continues <paramref name="sessionId"/> without replaying its messages (<c>session/resume</c>). Throws
     /// <see cref="NotSupportedException"/> when the agent does not offer it; the session must belong to <paramref name="workingDirectory"/>.
     /// </summary>
-    public async Task<AcpSession> ResumeSessionAsync(string sessionId, string workingDirectory, CancellationToken cancellationToken = default)
+    public async Task<AcpSession> ResumeSessionAsync(string sessionId, string workingDirectory, CancellationToken cancellationToken = default, IReadOnlyList<McpServer>? mcpServers = null)
     {
         var initialized = Initialized ?? throw new InvalidOperationException("Call ConnectAsync first.");
         if (!initialized.AgentCapabilities.SessionCapabilities.CanResume())
@@ -139,7 +139,7 @@ public sealed class AcpClient : IAsyncDisposable
 
         var response = await WithTimeoutAsync("session/resume", cancellationToken, token =>
             _connection.SendRequestAsync(AcpMethods.SessionResume,
-                new ResumeSessionRequest { SessionId = sessionId, Cwd = workingDirectory, McpServers = [] },
+                new ResumeSessionRequest { SessionId = sessionId, Cwd = workingDirectory, McpServers = mcpServers ?? [] },
                 AcpJsonContext.Default.ResumeSessionRequest, AcpJsonContext.Default.ResumeSessionResponse, token))
             .ConfigureAwait(false);
 
@@ -155,7 +155,7 @@ public sealed class AcpClient : IAsyncDisposable
     /// when the agent does not offer it.
     /// </summary>
     public async Task<AcpSession> LoadSessionAsync(
-        string sessionId, string workingDirectory, Action<SessionUpdate> history, CancellationToken cancellationToken = default)
+        string sessionId, string workingDirectory, Action<SessionUpdate> history, CancellationToken cancellationToken = default, IReadOnlyList<McpServer>? mcpServers = null)
     {
         var initialized = Initialized ?? throw new InvalidOperationException("Call ConnectAsync first.");
         if (!initialized.AgentCapabilities.LoadSession)
@@ -170,7 +170,7 @@ public sealed class AcpClient : IAsyncDisposable
         {
             var response = await WithTimeoutAsync("session/load", cancellationToken, token =>
                 _connection.SendRequestAsync(AcpMethods.SessionLoad,
-                    new LoadSessionRequest { SessionId = sessionId, Cwd = workingDirectory, McpServers = [] },
+                    new LoadSessionRequest { SessionId = sessionId, Cwd = workingDirectory, McpServers = mcpServers ?? [] },
                     AcpJsonContext.Default.LoadSessionRequest, AcpJsonContext.Default.LoadSessionResponse, token))
                 .ConfigureAwait(false);
 
