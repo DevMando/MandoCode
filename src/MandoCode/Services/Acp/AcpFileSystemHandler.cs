@@ -39,7 +39,7 @@ public sealed class AcpFileSystemHandler
 
     public AcpFileSystemHandler(string projectRoot, Action<AcpFileChange>? written = null)
     {
-        _root = Path.GetFullPath(projectRoot).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        _root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(projectRoot));
         _canonicalRoot = Canonicalize(_root);
         _written = written;
     }
@@ -150,7 +150,16 @@ public sealed class AcpFileSystemHandler
     }
 
     /// <summary>Returns the canonical path to use, or throws an invalid-params error saying why the path is refused.</summary>
-    public string Guard(string path)
+    public string Guard(string path) => GuardCore(path, allowRoot: false);
+
+    public string GuardDirectory(string path)
+    {
+        var full = GuardCore(path, allowRoot: true);
+        if (!Directory.Exists(full)) throw Invalid("The terminal working directory does not exist.");
+        return full;
+    }
+
+    private string GuardCore(string path, bool allowRoot)
     {
         if (string.IsNullOrWhiteSpace(path) || path.Contains('\0'))
             throw Invalid("The path is empty or contains invalid characters.");
@@ -171,7 +180,7 @@ public sealed class AcpFileSystemHandler
         // ResolvePath may "correct" a path that does not exist; an absolute path is taken literally or not at all.
         if (!string.Equals(resolved, full, PathComparison))
             throw Invalid($"The path is outside the project folder: {path}");
-        if (string.Equals(full, _root, PathComparison))
+        if (!allowRoot && string.Equals(full, _root, PathComparison))
             throw Invalid("The project folder itself is not a file.");
 
         var canonical = Canonicalize(full);
@@ -181,7 +190,7 @@ public sealed class AcpFileSystemHandler
     }
 
     private static bool IsInside(string path, string root) =>
-        path.StartsWith(root + Path.DirectorySeparatorChar, PathComparison) || string.Equals(path, root, PathComparison);
+        path.StartsWith(Path.EndsInDirectorySeparator(root) ? root : root + Path.DirectorySeparatorChar, PathComparison) || string.Equals(path, root, PathComparison);
 
     /// <summary>
     /// The path with every link on it (the target and each parent directory) replaced by what it points to.
