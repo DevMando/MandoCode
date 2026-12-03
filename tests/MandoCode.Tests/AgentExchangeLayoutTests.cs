@@ -60,6 +60,49 @@ public sealed class AgentExchangeLayoutTests
     }
 
     [Fact]
+    public void CompactExchangeNamesParticipantsOnceAndUpdatesStatusWithoutAddingNotices()
+    {
+        var session = new TuiSession();
+        session.AppendAgentRequest("Revenant", "Mirage", "Please reply with purple moon.", "q1", "Working");
+        var exchange = session.Snapshot().Entries[0].AgentActivity!;
+        var request = Acp.Plain.Of(session.Snapshot().Entries[1].Content);
+        Assert.Contains("Revenant", exchange.Title);
+        Assert.Contains("→", exchange.Title);
+        Assert.Contains("Mirage", exchange.Title);
+        Assert.Contains("Request", request);
+        Assert.DoesNotContain("Revenant", request);
+        Assert.DoesNotContain("Mirage", request);
+        Assert.DoesNotContain("╭", request);
+        using (session.CaptureAgentExchange("q1"))
+            session.AppendSpaced(CliAgentExchangeRenderer.Section("Reply", "purple moon"));
+        exchange.Expanded = true;
+        var count = session.Snapshot().Entries.Count;
+        session.SetAgentExchangeStatus("q1", "Completed");
+        Assert.Equal(count, session.Snapshot().Entries.Count);
+        Assert.True(exchange.Expanded);
+        Assert.Equal("Completed", exchange.Status);
+        var reply = Acp.Plain.Of(session.Snapshot().Entries[^1].Content);
+        Assert.Contains("Reply", reply);
+        Assert.Contains("purple moon", reply);
+        Assert.DoesNotContain("Response delivered", reply);
+    }
+
+    [Fact]
+    public void CompletedExchangeShowsDurationAndKeepsJobReferenceInDetails()
+    {
+        var start = new DateTimeOffset(2026, 12, 2, 20, 0, 0, TimeSpan.Zero);
+        var exchange = new AgentExchange { CreatedAt = start, UpdatedAt = start.AddSeconds(2), Status = "Working", Id = "job7" };
+        Assert.DoesNotContain("Took", exchange.TimingSummary);
+        exchange.Status = "Completed";
+        Assert.Contains("Took 2s", exchange.TimingSummary);
+        Assert.Contains("job7", exchange.TimingSummary);
+        Assert.DoesNotContain("Updated", exchange.TimingSummary);
+        exchange.FinishedAt = start.AddSeconds(2);
+        exchange.UpdatedAt = start.AddMinutes(10);
+        Assert.Contains("Took 2s", exchange.TimingSummary);
+    }
+
+    [Fact]
     public void PeerTranscriptScopeIncludesToolsAndEndsBeforeUnrelatedConversation()
     {
         var session = new TuiSession();
