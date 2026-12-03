@@ -27,6 +27,8 @@ public class AcpClientTests : IAsyncDisposable
         public ClientCapabilities Capabilities { get; init; } = new();
         public Func<RequestPermissionRequest, CancellationToken, ValueTask<RequestPermissionResponse>>? Permission { get; init; }
         public Func<ReadTextFileRequest, CancellationToken, ValueTask<ReadTextFileResponse>>? Read { get; init; }
+        public Func<CreateTerminalRequest, CancellationToken, ValueTask<CreateTerminalResponse>>? CreateTerminal { get; init; }
+        public ValueTask<CreateTerminalResponse> CreateTerminalAsync(CreateTerminalRequest request, CancellationToken token) => CreateTerminal!(request, token);
         public Func<WriteTextFileRequest, CancellationToken, ValueTask<WriteTextFileResponse>>? Write { get; init; }
 
         public ValueTask<RequestPermissionResponse> RequestPermissionAsync(RequestPermissionRequest request, CancellationToken ct) =>
@@ -175,6 +177,52 @@ public class AcpClientTests : IAsyncDisposable
         Assert.Equal("abc", session.SessionId);
         Assert.Equal("plan", session.CurrentModeId);
         Assert.Single(session.Modes!.AvailableModes);
+    }
+
+    [Theory]
+    [InlineData("terminal/create")]
+    [InlineData("terminal/output")]
+    [InlineData("terminal/wait_for_exit")]
+    [InlineData("terminal/kill")]
+    [InlineData("terminal/release")]
+    public async Task UnadvertisedTerminalMethodsRemainUnavailable(string method)
+    {
+        var client = CreateClient();
+        await HandshakeAsync(client);
+        _peer.SendLine($$$"""{"jsonrpc":"2.0","id":"terminal","method":"{{{method}}}","params":{"sessionId":"s1","terminalId":"t","command":"never"}}""");
+        var response = await _peer.ReadMessageAsync();
+        Assert.Equal(AcpErrorCodes.MethodNotFound, response.GetProperty("error").GetProperty("code").GetInt32());
+    }
+
+    [Fact]
+    public async Task TerminalCreationRequiresAnActiveKnownSessionAndReceivesItsCancellationToken()
+    {
+        var calls = 0;
+        CancellationToken lifetime = default;
+        var client = CreateClient(new ScriptedHandler
+        {
+            Capabilities = new() { Terminal = true },
+            CreateTerminal = (_, token) => { calls++; lifetime = token; return ValueTask.FromResult(new CreateTerminalResponse { TerminalId = "owned" }); }
+        });
+        var session = await StartSessionAsync(client);
+        async Task<JsonElement> Create(string sessionId)
+        {
+            _peer.SendLine($$$"""{"jsonrpc":"2.0","id":"terminal","method":"terminal/create","params":{"sessionId":"{{{sessionId}}}","command":"never"}}""");
+            return await _peer.ReadMessageAsync();
+        }
+        Assert.Equal(AcpErrorCodes.InvalidParams, (await Create("missing")).GetProperty("error").GetProperty("code").GetInt32());
+        Assert.Equal(AcpErrorCodes.InvalidParams, (await Create("s1")).GetProperty("error").GetProperty("code").GetInt32());
+        Assert.Equal(0, calls);
+        var turn = session.Prompt([new TextContent("run")]);
+        var prompt = await _peer.ReadMessageAsync();
+        Assert.Equal("owned", (await Create("s1")).GetProperty("result").GetProperty("terminalId").GetString());
+        var cancel = session.CancelAsync();
+        var notification = await _peer.ReadMessageAsync();
+        Assert.Equal("session/cancel", notification.GetProperty("method").GetString());
+        Assert.True(lifetime.IsCancellationRequested);
+        _peer.SendResult(prompt.GetProperty("id"), """{"stopReason":"cancelled"}""");
+        Assert.True(await cancel.Within());
+        await turn.Completion.Within();
     }
 
     [Fact]

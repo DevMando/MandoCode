@@ -166,6 +166,45 @@ public class AcpMcpBridgeTests
     }
 
     [Fact]
+    public async Task HostTerminalToolsWorkThroughRealMcpAndRetainTheirDisplayedOutputAfterRelease()
+    {
+        await using var services = AcpTestHost.Services();
+        var pane = services.GetRequiredService<AgentWorkspace>().Add(acpAgent: "codex");
+        pane.Services.GetRequiredService<AcpRuntimeHolder>().Runtime = new FakeRuntime();
+        var rows = new System.Collections.Concurrent.ConcurrentDictionary<string, AcpToolActivity>();
+        var store = new AcpToolActivityStore((activity, added) => rows[activity.Snapshot.Id] = activity);
+        store.BeginTurn();
+        await using var terminal = new AcpTerminalHandler(Path.GetTempPath(), new(), store.TerminalChanged, store.TrackHostTerminal);
+        using var lifetime = new CancellationTokenSource();
+        await using var bridge = new AcpMcpBridge(pane, services.GetRequiredService<CliDelegations>(), new SnapshotStore(null), terminal, () => lifetime.Token);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(25));
+        await using var client = await McpClient.CreateAsync(Transport(bridge), cancellationToken: timeout.Token);
+        var tools = await client.ListToolsAsync(cancellationToken: timeout.Token);
+        Assert.Contains(tools, tool => tool.Name == "create_terminal");
+        using (bridge.BeginTurn(timeout.Token))
+        {
+            var host = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? MandoCode.Acp.Transport.AcpCommandResolver.Resolve("dotnet", []).ExecutablePath;
+            var created = await client.CallToolAsync("create_terminal", new Dictionary<string, object?>
+            {
+                ["command"] = host, ["args"] = new[] { Path.Combine(AppContext.BaseDirectory, "MandoCode.Acp.MockAgent.dll"), "--terminal-fixture", "mixed" }
+            }, cancellationToken: timeout.Token);
+            Assert.NotEqual(true, created.IsError);
+            using var json = System.Text.Json.JsonDocument.Parse(Text(created));
+            var id = json.RootElement.GetProperty("terminalId").GetString()!;
+            var output = await client.CallToolAsync("wait_for_terminal", new Dictionary<string, object?> { ["terminalId"] = id }, cancellationToken: timeout.Token);
+            Assert.Contains("standard output", Text(output));
+            Assert.Contains("standard error", Text(output));
+            var released = await client.CallToolAsync("release_terminal", new Dictionary<string, object?> { ["terminalId"] = id }, cancellationToken: timeout.Token);
+            Assert.NotEqual(true, released.IsError);
+            var row = rows["host-terminal-" + id];
+            Assert.Contains("standard output", Plain.Of(row));
+            Assert.True(Assert.Single(row.Snapshot.Terminals).Released);
+            Assert.Equal("Failed", row.Snapshot.Status); // fixture exits with code 7
+            Assert.True((await client.CallToolAsync("get_terminal_output", new Dictionary<string, object?> { ["terminalId"] = id }, cancellationToken: timeout.Token)).IsError);
+        }
+    }
+
+    [Fact]
     public async Task WrongCredential_IsRejectedBeforeMcpInitialization()
     {
         await using var services = AcpTestHost.Services();
