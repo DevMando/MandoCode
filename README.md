@@ -546,6 +546,20 @@ ACP agents can discover and read enabled MandoCode skills with `list_skills`, `l
 reads are restricted to the selected skill folder and do not execute scripts. Native skill management and third-party
 `mcpServers` settings remain separate; configure third-party servers through the adapter's own tooling.
 
+ACP agents can run non-interactive builds, tests, and scripts in MandoCode-managed terminals. Adapters can use
+ACP v1's `terminal/*` methods; agents can also use the bridge tools `create_terminal`, `get_terminal_output`,
+`wait_for_terminal`, `kill_terminal`, and `release_terminal`. Pass an executable and literal arguments separately;
+use an explicit shell executable when shell syntax is needed. Output appears live in an expandable command row,
+including stdout, stderr, truncation, and exit status, and remains visible after release.
+
+The working directory defaults to this pane's project; requested directories must stay inside it, including through
+links. Commands use the ACP entry's environment rules and ordinary user permissions; execution is not a filesystem
+sandbox. Each command has a ten-minute limit. Captured output defaults to 64 KiB and is capped at 1 MiB per terminal;
+older output is dropped on UTF-8 boundaries. Each runtime allows eight running terminals and 32 retained terminal IDs.
+Escape stops session command trees; `/clear`, restart, folder changes, and pane closure clean up owned terminals.
+Released IDs cannot be reused. Set `"clientTerminals": false` on an ACP entry to disable both terminal routes.
+The MCP route additionally requires `mandoCodeMcp` to be enabled. ACP v2 negotiation is not added by this feature.
+
 When switching this pane between native and ACP agents, choose whether to carry a conversation recap. The agent
 you are leaving generates it, and the next user message delivers it as reference context to the target. Declining
 keeps the target's existing conversation without adding a recap; cancellation or a failed recap keeps the source

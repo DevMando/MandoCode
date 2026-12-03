@@ -483,6 +483,18 @@ public class AcpPaneAppTests
     }
 
     [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task HostTerminalsAreAdvertisedOnlyWhenEnabledForThisAcpAgent(bool enabled)
+    {
+        await using var h = Harness.Create();
+        var config = h.Pane.Services.GetRequiredService<MandoCodeConfig>();
+        config.AcpAgents["claude"] = new AcpAgentConfig { ClientTerminals = enabled };
+        var handler = (AcpClientHandler)typeof(App).GetMethod("CreateAcpClientHandler", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(h.App, null)!;
+        await using (handler) Assert.Equal(enabled, handler.Capabilities.Terminal);
+    }
+
+    [Theory]
     [InlineData("Continue with a recap", true, true)]
     [InlineData("Switch without a recap", true, false)]
     [InlineData("Cancel", false, false)]

@@ -90,7 +90,9 @@ public partial class App
         // The visible transcript already contains these messages during a folder change; don't replay them twice.
         _acpHistory = resume is null || folderChange is not null ? null : new AcpHistoryCollector();
         var holder = Pane.Services.GetRequiredService<AcpRuntimeHolder>();
-        var bridge = entry.MandoCodeMcp ? new AcpMcpBridge(Pane, Pane.Services.GetRequiredService<CliDelegations>(), Pane.Services.GetRequiredService<SnapshotStore>()) : null;
+        var clientHandler = CreateAcpClientHandler();
+        var bridge = entry.MandoCodeMcp ? new AcpMcpBridge(Pane, Pane.Services.GetRequiredService<CliDelegations>(),
+            Pane.Services.GetRequiredService<SnapshotStore>(), clientHandler.Terminals, () => _requestCts?.Token ?? new CancellationToken(true)) : null;
         holder.Bridge = bridge;
         var runtime = new AcpAgentRuntime(
             name, entry, ProjectRoot.ProjectRoot,
@@ -102,7 +104,7 @@ public partial class App
                 try { return await ConfirmAcpLaunchAsync(plan); }
                 finally { Spinner.Start($"Starting {name}..."); }
             },
-            handler: CreateAcpClientHandler(),
+            handler: clientHandler,
             extensionDump: (method, content) =>
             {
                 // Debug only (MANDOCODE_ACP_DEBUG_EXT): on screen, never in a file.
@@ -179,7 +181,9 @@ public partial class App
             },
             requested: call => { tools.Apply(call); tools.Permission(call.ToolCallId, null); });
 
-        return new AcpClientHandler(prompter, files);
+        var entry = AcpEntry ?? new AcpAgentConfig();
+        return new AcpClientHandler(prompter, files, entry.ClientTerminals
+            ? new AcpTerminalHandler(root, entry, tools.TerminalChanged, tools.TrackHostTerminal) : null);
     }
 
     /// <summary>Brings the spinner back after a question, unless the request ended meanwhile.</summary>

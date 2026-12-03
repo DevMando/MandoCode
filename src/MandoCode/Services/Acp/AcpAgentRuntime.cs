@@ -245,11 +245,12 @@ public sealed class AcpAgentRuntime : IAcpAgentRuntime
                     }
                     : null,
             });
-            _ = client.Completion.ContinueWith(_ =>
+            _ = client.Completion.ContinueWith(async _ =>
             {
                 if (Status == AcpRuntimeStatus.Ready)
                     SetStatus(AcpRuntimeStatus.Failed);
-            }, TaskScheduler.Default);
+                if (_handler is AcpClientHandler host) await host.DisposeAsync().ConfigureAwait(false);
+            }, TaskScheduler.Default).Unwrap();
 
             var initialized = await client.ConnectAsync(cancellationToken).ConfigureAwait(false);
             Volatile.Write(ref _title, DescribeAgent(initialized));
@@ -319,6 +320,8 @@ public sealed class AcpAgentRuntime : IAcpAgentRuntime
         if (old.IsBusy)
             throw new InvalidOperationException("A request is still running.");
 
+        if (_handler is AcpClientHandler { Terminals: { } terminals } && _session is { } previous)
+            await terminals.StopSessionAsync(previous.SessionId, release: true).ConfigureAwait(false);
         var closed = false;
         if (Support.CanClose)
         {
@@ -451,7 +454,11 @@ public sealed class AcpAgentRuntime : IAcpAgentRuntime
     public async Task<bool> CancelAsync()
     {
         var session = _session;
-        return session is null || await session.CancelAsync().ConfigureAwait(false);
+        if (session is null) return true;
+        var cancelled = await session.CancelAsync().ConfigureAwait(false);
+        if (_handler is AcpClientHandler { Terminals: { } terminals })
+            await terminals.StopSessionAsync(session.SessionId, release: true).ConfigureAwait(false);
+        return cancelled;
     }
 
     public async ValueTask DisposeAsync()
@@ -466,6 +473,7 @@ public sealed class AcpAgentRuntime : IAcpAgentRuntime
 
         _session = null;
         await DisposeQuietlyAsync(client).ConfigureAwait(false);
+        if (_handler is AcpClientHandler host) await host.DisposeAsync().ConfigureAwait(false);
         // The agent is gone, so nothing writes to its log files any more; release them.
         _stderrLog?.Close();
         _traceLog?.Close();

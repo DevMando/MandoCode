@@ -28,6 +28,13 @@ public sealed class AcpToolActivity(string id) : IRenderable
             rows.Add(new Text("Output", new Style(Color.Grey)));
             rows.AddRange(snapshot.Output.Select(AnsiTranscriptText.Parse));
         }
+        foreach (var terminal in snapshot.Terminals)
+        {
+            var status = terminal.Finished ? terminal.StopReason ?? $"Exited ({terminal.ExitCode})" : "Running";
+            rows.Add(new Text("Terminal output · " + status, new Style(Color.Grey)));
+            if (terminal.Truncated) rows.Add(new Text("Older output omitted.", new Style(Color.Grey)));
+            if (terminal.Output.Length > 0) rows.Add(AnsiTranscriptText.Parse(terminal.Output));
+        }
         rows.AddRange(snapshot.Details);
         if (snapshot.OutputUnavailable)
             rows.Add(new Text("Terminal output unavailable in this client.", new Style(Color.Grey)));
@@ -39,4 +46,7 @@ public sealed class AcpToolActivity(string id) : IRenderable
 }
 
 public sealed record AcpToolSnapshot(string Id, string Title, string Kind, string Status, string? Input,
-    IReadOnlyList<string> Output, IReadOnlyList<IRenderable> Details, bool OutputUnavailable);
+    IReadOnlyList<string> Output, IReadOnlyList<IRenderable> Details, bool OutputUnavailable)
+{
+    public IReadOnlyList<AgentTerminalSnapshot> Terminals { get; init; } = [];
+}

@@ -274,6 +274,11 @@ public sealed class AcpSession
     }
 
     /// <summary>The token a permission prompt must observe, or null when a cancel is already under way.</summary>
+    internal CancellationToken? ActiveTurnToken
+    {
+        get { lock (_gate) return _activeTurn is { CancelRequested: false } ? _permissionCancellation.Token : null; }
+    }
+
     internal CancellationToken? BeginPermission()
     {
         lock (_gate)

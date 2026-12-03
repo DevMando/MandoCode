@@ -31,6 +31,7 @@ using System.Text.Json.Nodes;
 //
 // In config-options / sessions / load-only a prompt "__state" answers with the sessions this process saw closed, and
 // a prompt "/compact" answers "compacted" (so tests can see what was sent).
+if (args.FirstOrDefault() == "--terminal-fixture") return await TerminalFixture.RunAsync(args);
 var scenario = args.Length > 0 ? args[0] : "echo";
 return await new MockAgent(scenario, args).RunAsync();
 
@@ -472,6 +473,47 @@ internal sealed class MockAgent
                 });
                 Reply(id, new JsonObject { ["stopReason"] = "a_future_stop_reason", ["extra"] = 1 });
                 return;
+
+            case "terminal-roundtrip":
+            case "terminal-background":
+            case "terminal-cancel":
+            case "terminal-crash":
+            {
+                var invocation = TerminalFixture.Invocation(_scenario == "terminal-roundtrip" ? "mixed" : "wait");
+                var created = await CallClientAsync("terminal/create", new JsonObject
+                {
+                    ["sessionId"] = _sessionId, ["command"] = invocation.Command,
+                    ["args"] = new JsonArray(invocation.Args.Select(a => (JsonNode?)a).ToArray()), ["cwd"] = text,
+                    ["outputByteLimit"] = 4096
+                });
+                if (created["error"] is not null) { Chunk("terminal failed: " + created["error"]); Reply(id, new JsonObject { ["stopReason"] = "end_turn" }); return; }
+                var terminalId = created["result"]!["terminalId"]!.GetValue<string>();
+                Update(new JsonObject { ["sessionUpdate"] = "tool_call", ["toolCallId"] = "terminal-call", ["title"] = "Run terminal fixture", ["kind"] = "execute", ["status"] = "in_progress",
+                    ["content"] = new JsonArray(new JsonObject { ["type"] = "terminal", ["terminalId"] = terminalId }) });
+                if (_scenario is "terminal-background" or "terminal-crash")
+                {
+                    Chunk("terminal-id:" + terminalId);
+                    if (_scenario == "terminal-crash") { Environment.Exit(3); return; }
+                    Reply(id, new JsonObject { ["stopReason"] = "end_turn" });
+                    return;
+                }
+                await CallClientAsync("terminal/output", new JsonObject { ["sessionId"] = _sessionId, ["terminalId"] = terminalId });
+                var exited = await CallClientAsync("terminal/wait_for_exit", new JsonObject { ["sessionId"] = _sessionId, ["terminalId"] = terminalId });
+                if (_scenario == "terminal-cancel")
+                {
+                    await _cancelled.Task;
+                    Reply(id, new JsonObject { ["stopReason"] = "cancelled" });
+                    return;
+                }
+                var output = await CallClientAsync("terminal/output", new JsonObject { ["sessionId"] = _sessionId, ["terminalId"] = terminalId });
+                await CallClientAsync("terminal/kill", new JsonObject { ["sessionId"] = _sessionId, ["terminalId"] = terminalId });
+                await CallClientAsync("terminal/release", new JsonObject { ["sessionId"] = _sessionId, ["terminalId"] = terminalId });
+                var released = await CallClientAsync("terminal/output", new JsonObject { ["sessionId"] = _sessionId, ["terminalId"] = terminalId });
+                Update(new JsonObject { ["sessionUpdate"] = "tool_call_update", ["toolCallId"] = "terminal-call", ["status"] = "completed" });
+                Chunk("exit=" + exited["result"]?["exitCode"] + "; output=" + output["result"]?["output"] + "; released=" + (released["error"] is not null));
+                Reply(id, new JsonObject { ["stopReason"] = "end_turn" });
+                return;
+            }
 
             case "fs-roundtrip":
             {

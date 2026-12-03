@@ -13,6 +13,12 @@ public static class AcpProtocol
 /// <summary>JSON-RPC method names used by ACP v1 (stable methods only).</summary>
 public static class AcpMethods
 {
+    public const string TerminalCreate = "terminal/create";
+    public const string TerminalOutput = "terminal/output";
+    public const string TerminalWaitForExit = "terminal/wait_for_exit";
+    public const string TerminalKill = "terminal/kill";
+    public const string TerminalRelease = "terminal/release";
+
     // Client -> agent
     public const string Initialize = "initialize";
     public const string Authenticate = "authenticate";
