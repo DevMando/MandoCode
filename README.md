@@ -542,6 +542,11 @@ The bridge is private to that pane and replaced on restart or folder change. Set
 an `acpAgents` entry to disable it. Native skills and third-party `mcpServers` configuration are not forwarded to
 external agents; configure those through the adapter's own tooling.
 
+When switching this pane between native and ACP agents, choose whether to carry a conversation recap. The agent
+you are leaving generates it, and the next user message delivers it as reference context to the target. Declining
+keeps the target's existing conversation without adding a recap; cancellation or a failed recap keeps the source
+agent active. Explicit `--resume` continues the target session without the handoff question.
+
 ### Config File
 
 Located at `~/.mandocode/config.json`

@@ -482,6 +482,53 @@ public class AcpPaneAppTests
         Assert.DoesNotContain(h.AcpMessages, m => m.Text.Contains("Mentioned open agents"));
     }
 
+    [Theory]
+    [InlineData("Continue with a recap", true, true)]
+    [InlineData("Switch without a recap", true, false)]
+    [InlineData("Cancel", false, false)]
+    [InlineData(null, false, false)]
+    public async Task AgentSwitchOffersSourceGeneratedRecapWithoutChangingEitherHistory(string? choice, bool proceeds, bool carries)
+    {
+        await using var h = Harness.Create();
+        h.AcpMessages.Add(new ChatMsg { Role = "user", Text = "Remember purple moon." });
+        h.NativeMessages.Add(new ChatMsg { Role = "assistant", Text = "Original native history" });
+        h.Runtime.Send(FakeRuntime.Text("Purple moon is the phrase to remember."));
+        h.Runtime.Succeed(StopReasons.EndTurn);
+        var run = (Task<(bool Proceed, ContextSnapshot? Snapshot, string? Error)>)typeof(App)
+            .GetMethod("PrepareAgentHandoffAsync", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(h.App, null)!;
+        await h.AnswerMenuAsync(choice!);
+        var result = await run;
+        Assert.Equal(proceeds, result.Proceed);
+        Assert.Equal(carries, result.Snapshot is not null);
+        Assert.Equal(carries ? 1 : 0, h.Runtime.Prompts.Count);
+        if (result.Snapshot is { } snapshot)
+        {
+            Assert.Equal("Purple moon is the phrase to remember.", snapshot.Recap);
+            Assert.Equal(h.Folder, snapshot.ProjectRoot);
+            Assert.Contains("ACP", snapshot.OriginModel);
+        }
+        Assert.False(h.Runtime.Disposed);
+        Assert.Single(h.AcpMessages);
+        Assert.Equal("Original native history", Assert.Single(h.NativeMessages).Text);
+    }
+
+    [Fact]
+    public async Task FailedHandoffRecapKeepsTheSourceAgentAndConversation()
+    {
+        await using var h = Harness.Create();
+        h.AcpMessages.Add(new ChatMsg { Role = "user", Text = "Current conversation" });
+        h.Runtime.Fail(new IOException("Provider is unavailable"));
+        var run = (Task<(bool Proceed, ContextSnapshot? Snapshot, string? Error)>)typeof(App)
+            .GetMethod("PrepareAgentHandoffAsync", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(h.App, null)!;
+        await h.AnswerMenuAsync("Continue with a recap");
+        var result = await run;
+        Assert.False(result.Proceed);
+        Assert.Null(result.Snapshot);
+        Assert.Contains("current agent was kept", result.Error!, StringComparison.OrdinalIgnoreCase);
+        Assert.False(h.Runtime.Disposed);
+        Assert.Single(h.AcpMessages);
+    }
+
     [Fact]
     public async Task NewAcpAgentSpellingRoutesToTheExistingHostCommandsAndPreservesArguments()
     {

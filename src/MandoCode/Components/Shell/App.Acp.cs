@@ -242,7 +242,7 @@ public partial class App
 
     /// <summary>
     /// <c>/agent-acp &lt;name&gt;</c>: this pane runs the external agent from now on. The native session stays alive
-    /// underneath, and nothing is carried over in either direction (a fresh start).
+    /// underneath; the user may explicitly carry a source-generated recap to the new agent.
     /// </summary>
     private async Task<string?> SwitchToAcpAsync(string agentName, bool resume = false)
     {
@@ -253,10 +253,13 @@ public partial class App
             if (string.Equals(Pane.AcpAgentName, agentName, StringComparison.OrdinalIgnoreCase)
                 && _acp is { Status: AcpRuntimeStatus.Ready or AcpRuntimeStatus.Starting })
                 return $"This pane already runs '{agentName}'. Use /agent-acp restart to start it again.";
-            await TearDownAcpAsync();
         }
+        var handoff = resume ? (Proceed: true, Snapshot: (ContextSnapshot?)null, Error: (string?)null) : await PrepareAgentHandoffAsync();
+        if (!handoff.Proceed) return handoff.Error ?? "Agent switch cancelled.";
+        if (IsAcpPane) await TearDownAcpAsync();
 
         AcpPaneMode.Enter(Pane, agentName, resume);
+        if (handoff.Snapshot is { } recap) Snapshots.Queue(recap);
         _acpFolderChange = null;
         _pendingAcpProjectNotice = null;
         _acpMessages.Clear();
@@ -272,6 +275,38 @@ public partial class App
         return null;
     }
 
+    private async Task<(bool Proceed, ContextSnapshot? Snapshot, string? Error)> PrepareAgentHandoffAsync()
+    {
+        if (!IsAcpPane && !_nativeInitialized && _messages.Count == 0) return (true, null, null);
+        await CaptureSnapshot();
+        var pending = Snapshots.Pending;
+        Snapshots.ClearPending();
+        if (pending is null) return (true, null, null);
+        var choice = await AcpChoices.ChooseAsync("Carry conversation context to the other agent? Its existing conversation is kept; attachments are not transferred.",
+            [new AcpChoice("Continue with a recap", Color.Green), new AcpChoice("Switch without a recap", Color.Grey), new AcpChoice("Cancel", Color.Yellow)]);
+        if (choice == "Switch without a recap") return (true, null, null);
+        if (choice != "Continue with a recap") return (false, null, null);
+        StartCancelKeyListener();
+        Spinner.Start("Preparing conversation recap...");
+        try
+        {
+            string recap;
+            if (IsAcpPane) recap = await SummarizeAcpSnapshotAsync(pending, CancellationToken.None);
+            else
+            {
+                _requestCts = new CancellationTokenSource();
+                try { recap = await SnapshotEnhancer.SummarizeAsync(Config.OllamaEndpoint, Config.GetEffectiveModelName(), pending.History, _requestCts.Token); }
+                finally { Interlocked.Exchange(ref _requestCts, null)?.Dispose(); }
+            }
+            if (string.IsNullOrWhiteSpace(recap)) return (false, null, "No recap was returned. The current agent was kept.");
+            return (true, new ContextSnapshot(Guid.NewGuid(), DateTimeOffset.UtcNow, "Handoff from " + pending.OriginModel,
+                pending.OriginModel, pending.OriginModel, recap, pending.MessageCount, pending.ProjectRoot), null);
+        }
+        catch (OperationCanceledException) { return (false, null, "Recap cancelled. The current agent was kept."); }
+        catch (Exception ex) { return (false, null, "Could not prepare a recap: " + ex.Message + " The current agent was kept."); }
+        finally { Spinner.Stop(); StopCancelKeyListener(); }
+    }
+
     /// <summary><c>/agent-acp stop</c>: closes the ACP session and gives the pane back to the native agent.</summary>
     private async Task<string?> StopAcpAsync()
     {
@@ -279,12 +314,15 @@ public partial class App
         if (!IsAcpPane) return "This pane already runs the native agent. /agent-acp stop works in a pane that runs an ACP agent.";
         if (HasActiveWork) return BusyMessage;
 
+        var handoff = await PrepareAgentHandoffAsync();
+        if (!handoff.Proceed) return handoff.Error ?? "Agent switch cancelled.";
         await TearDownAcpAsync();
         await AcpPaneMode.LeaveAsync(Pane);
+        if (handoff.Snapshot is { } recap) Snapshots.Queue(recap);
         _acpFolderChange = null;
         _pendingAcpProjectNotice = null;
         _acpMessages.Clear();
-        Print(new Text("── Back to the native agent (the ACP conversation is not shared with it). ──", new Style(Color.Grey)));
+        Print(new Text("── Back to the native agent. ──", new Style(Color.Grey)));
 
         // A pane that was opened as an ACP pane never started its native side; do it now.
         if (!_nativeInitialized)
