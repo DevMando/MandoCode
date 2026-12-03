@@ -509,7 +509,7 @@ at a pinned version; MandoCode never downloads anything. The agent signs in with
 `ANTHROPIC_API_KEY` is not passed to it unless you opt in. MandoCode does not sandbox the agent: permission
 questions are relayed, and the agent applies the answers itself.
 
-Use `/agent-acp add codex` for Codex adapter installation and registration guidance. After registering an agent:
+Use `/agent-acp add codex` for Codex adapter installation and registration guidance. After registering an agent (the `/acp-agent` and `/acp-agent-mode` spellings are also supported; `/agent-acp` remains compatible):
 
 ```text
 /agent-acp test codex

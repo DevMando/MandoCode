@@ -18,6 +18,8 @@ All notable changes to MandoCode will be documented in this file.
 
 ### Added
 
+- Accept `/acp-agent` and `/acp-agent-mode` command spellings alongside the compatible `/agent-acp` commands, preserving argument casing and exposing the new spellings in command suggestions.
+
 - Enable the shared snapshot picker, Alt+C, and snapshot creation/import commands in ACP panes. Add `/context-snapshot` as a picker shortcut. Capture the visible ACP transcript, summarize with that ACP agent and its current model, and attach imported recaps to the next ACP prompt as text. Preserve imports on cancellation or project-update failure, consume successful imports once, and discard them on `/clear`.
 
 - Simplify agent exchanges with one participant heading, compact Request/Reply sections, and status updates in place. Remove repeated request boxes, acceptance notices, and delivery confirmations; keep failures, queued-message notices, and background job references visible.

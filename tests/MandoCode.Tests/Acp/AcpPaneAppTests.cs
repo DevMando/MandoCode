@@ -483,6 +483,22 @@ public class AcpPaneAppTests
     }
 
     [Fact]
+    public async Task NewAcpAgentSpellingRoutesToTheExistingHostCommandsAndPreservesArguments()
+    {
+        await using var h = Harness.Create();
+        using var output = new StringWriter();
+        var previous = Console.Out;
+        try { Console.SetOut(output); await h.Run("/acp-agent list"); }
+        finally { Console.SetOut(previous); }
+        Assert.Contains("No ACP agents are configured", output.ToString());
+        var parsed = CliCommand.Parse("/AcP-AgEnT CoDeX --new-panel");
+        Assert.Equal("agent-acp", parsed.Name);
+        Assert.Equal("CoDeX --new-panel", parsed.Arguments);
+        Assert.Equal("agent-acp codex --new-panel", parsed.DispatchText);
+        Assert.Equal("agent-acp-mode", CliCommand.Parse("/acp-agent-mode read-only").Name);
+    }
+
+    [Fact]
     public async Task AcpSnapshotSummarizerUsesConnectedAgentWithoutSendingQueuedImportsOrPrintingTheRecap()
     {
         await using var h = Harness.Create();
