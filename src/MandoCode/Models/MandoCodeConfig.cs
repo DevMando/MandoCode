@@ -891,6 +891,10 @@ public class McpServerConfig
 /// </summary>
 public class AcpAgentConfig
 {
+    /// <summary>Offer host-managed command terminals through ACP v1 and the built-in MCP bridge.</summary>
+    [JsonPropertyName("clientTerminals")]
+    public bool ClientTerminals { get; set; } = true;
+
     /// <summary>Expose MandoCode collaboration and saved snapshots to this ACP agent.</summary>
     [JsonPropertyName("mandoCodeMcp")]
     public bool MandoCodeMcp { get; set; } = true;
