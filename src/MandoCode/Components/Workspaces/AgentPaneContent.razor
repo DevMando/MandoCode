@@ -5,6 +5,8 @@
 @implements IDisposable
 <CascadingValue Value="Pane">
     <Flex Direction="FlexDirection.Column" FillWidth="true" FillHeight="true">
+        @if (Pane.Services.GetRequiredService<ApprovalSelectCoordinator>().SessionPicker is null)
+        {
         <Box Height="1" FillWidth="true">
             @if (Pane.Visible && Pane.Workspace.Registry?.IsWorkspacePickerOpen != true)
             {
@@ -43,6 +45,7 @@
                 </Flex>
             }
         </Box>
+        }
         <Box FillWidth="true" FillHeight="true">
             @if (AgentBody is not null) { @AgentBody(Pane) }
             else { <App /> }

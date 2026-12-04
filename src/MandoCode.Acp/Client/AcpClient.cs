@@ -212,6 +212,7 @@ public sealed class AcpClient : IAsyncDisposable
 
         var result = new List<SessionInfo>();
         string? cursor = null;
+        var seen = new HashSet<string>(StringComparer.Ordinal);
         for (var page = 0; page < maxPages; page++)
         {
             var response = await WithTimeoutAsync("session/list", cancellationToken, token =>
@@ -220,9 +221,9 @@ public sealed class AcpClient : IAsyncDisposable
                     AcpJsonContext.Default.ListSessionsRequest, AcpJsonContext.Default.ListSessionsResponse, token))
                 .ConfigureAwait(false);
 
-            result.AddRange(response.Sessions);
+            result.AddRange(response.Sessions.Take(1000 - result.Count));
             cursor = response.NextCursor;
-            if (string.IsNullOrEmpty(cursor))
+            if (result.Count >= 1000 || string.IsNullOrEmpty(cursor) || !seen.Add(cursor))
                 break;
         }
 
@@ -347,7 +348,8 @@ public sealed class AcpClient : IAsyncDisposable
     {
         var cancelled = new RequestPermissionResponse { Outcome = new CancelledPermissionOutcome() };
 
-        if (!_sessions.TryGetValue(request.SessionId, out var session))
+        // Loading an earlier conversation is display-only: never interrupt replay with an approval prompt.
+        if (!_sessions.TryGetValue(request.SessionId, out var session) || session.HistorySink is not null)
             return cancelled;
 
         // A cancel is already under way: do not bother the user with a prompt for a turn being abandoned.

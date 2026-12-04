@@ -92,6 +92,47 @@ public class AcpClientTests : IAsyncDisposable
         return updates;
     }
 
+    [Fact]
+    public async Task LoadReplaysUpdatesWithoutAnActiveTurnOrPermissionPrompt()
+    {
+        var permissions = 0;
+        var client = CreateClient(new ScriptedHandler
+        {
+            Permission = (_, _) => { permissions++; throw new InvalidOperationException("Replay must not ask permission"); }
+        });
+        await HandshakeAsync(client, """{"protocolVersion":1,"agentCapabilities":{"loadSession":true}}""");
+        var history = new List<SessionUpdate>();
+        var loading = client.LoadSessionAsync("past", "/work/proj", history.Add);
+        var request = await _peer.ReadMessageAsync();
+        Assert.Equal("session/load", request.GetProperty("method").GetString());
+        _peer.SendLine("""{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"past","update":{"sessionUpdate":"user_message_chunk","content":{"type":"text","text":"Earlier question"}}}}""");
+        _peer.SendLine("""{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"past","update":{"sessionUpdate":"tool_call","toolCallId":"tool","title":"Read file","status":"completed"}}}""");
+        _peer.SendLine("""{"jsonrpc":"2.0","id":"replay-permission","method":"session/request_permission","params":{"sessionId":"past","toolCall":{"toolCallId":"tool"},"options":[]}}""");
+        var permission = await _peer.ReadMessageAsync();
+        Assert.True(permission.TryGetProperty("result", out var permissionResult), permission.ToString());
+        Assert.Equal("cancelled", permissionResult.GetProperty("outcome").GetProperty("outcome").GetString());
+        _peer.SendResult(request.GetProperty("id"), "{}");
+        var session = await loading.Within();
+        Assert.False(session.IsBusy);
+        Assert.Equal(0, permissions);
+        Assert.Collection(history, u => Assert.IsType<UserMessageChunk>(u), u => Assert.IsType<ToolCall>(u));
+    }
+
+    [Fact]
+    public async Task SessionListingFollowsCursorAndStopsRepeatedCursor()
+    {
+        var client = CreateClient();
+        await HandshakeAsync(client, """{"protocolVersion":1,"agentCapabilities":{"sessionCapabilities":{"list":{}}}}""");
+        var listing = client.ListSessionsAsync("/work/proj");
+        var first = await _peer.ReadMessageAsync();
+        Assert.Equal("session/list", first.GetProperty("method").GetString());
+        _peer.SendResult(first.GetProperty("id"), """{"sessions":[{"sessionId":"one","cwd":"/work/proj"}],"nextCursor":"page2"}""");
+        var second = await _peer.ReadMessageAsync();
+        Assert.Equal("page2", second.GetProperty("params").GetProperty("cursor").GetString());
+        _peer.SendResult(second.GetProperty("id"), """{"sessions":[{"sessionId":"two","cwd":"/work/proj"}],"nextCursor":"page2"}""");
+        Assert.Equal(new[] { "one", "two" }, (await listing.Within()).Select(s => s.SessionId));
+    }
+
     // ───────────── handshake ─────────────
 
     [Fact]

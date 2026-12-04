@@ -1,6 +1,7 @@
 @namespace MandoCode.Components
 @using RazorConsole.Core.Renderables
 @using Spectre.Console
+@using Microsoft.Extensions.DependencyInjection
 @inject AgentWorkspace DefaultWorkspace
 @inject RazorConsole.Core.Rendering.ITerminalViewport Viewport
 @inject RazorConsole.Core.Focus.FocusManager Focus
@@ -41,6 +42,7 @@
             pane.Width = Math.Max(1, PaneWidth - (Workspace.Panes.Count > 1 ? 2 : 0));
             pane.Height = Math.Max(1, Workspace.Panes.Count == 3 && Workspace.Panes.Count(p => AgentWorkspace.Column(p.Slot) == AgentWorkspace.Column(pane.Slot)) == 1
                 ? AvailableHeight - 3 : PaneHeight - (Workspace.Panes.Count > 1 ? 3 : 1));
+            if (pane.Services.GetRequiredService<ApprovalSelectCoordinator>().SessionPicker is not null) pane.Height++;
         }
     }
     protected override void OnParametersSet() => UpdateSizes();

@@ -1,0 +1,119 @@
+@namespace MandoCode.Components
+@using MandoCode.Services.Acp
+@using Microsoft.AspNetCore.Components.Web
+@using RazorConsole.Core.Renderables
+@using Spectre.Console
+@inject RazorConsole.Core.Rendering.ITerminalViewport Viewport
+@inject RazorConsole.Core.Focus.FocusManager Focus
+@implements IDisposable
+
+<Flex Direction="FlexDirection.Column" FillWidth="true" FillHeight="true">
+<Box FillWidth="true" FillHeight="true">
+<Box Width="@PanelWidth" Height="@BoxHeight" Border="BoxBorder.Rounded" Title="@Title" BorderColor="@PaneColors.For(Pane, Color.DeepSkyBlue1)">
+ <div @key="_focusKey" data-focusable="@((Pane is null || Pane.Active) ? "true" : "false")" data-focus-key="@_focusKey" data-input-managed="true" data-manage-tab="true" @onkeydown="Key">
+  <Rows>
+   @if (ShowContext) { <Markup Content="@Escape(Context)" Foreground="@PaneColors.For(Pane, Color.Grey70)" /> }
+   @if (ShowSeparator) { <Markup Content="@(new string('─', RowWidth))" Foreground="Color.Grey50" /> }
+   @for (var i = _start; i < Math.Min(State.Choices.Count, _start + PageSize); i++)
+   {
+    var index = i; var choice = State.Choices[index]; var selected = index == _selected;
+    <div @key="choice.Label" data-focusable="false" @onclick="@(() => Select(index))">
+     <Rows>
+      <Markup Content="@Escape((selected ? "› " : "  ") + (choice.Caption ?? "Untitled conversation"))"
+              Foreground="@(selected ? Color.Black : PaneColors.For(Pane, Color.Grey85))"
+              Background="@(selected ? PaneColors.For(Pane, Color.DeepSkyBlue1) : Color.Default)" />
+      @if (ShowDates) { <Markup Content="@Escape("  " + choice.Description)" Foreground="@PaneColors.For(Pane, Color.Grey70)" /> }
+     </Rows>
+    </div>
+   }
+  </Rows>
+ </div>
+</Box>
+</Box>
+<Box Height="1" FillWidth="true">
+ <RazorConsole.Components.Align Horizontal="HorizontalAlignment.Right">
+  <Markup Content="@Spectre.Console.Markup.Escape(WorkspaceTabWindow.Fit(Footer, AvailableWidth))" Foreground="@PaneColors.For(Pane, Color.Grey70)" />
+ </RazorConsole.Components.Align>
+</Box>
+</Flex>
+
+@code {
+ [CascadingParameter] public AgentPane? Pane { get; set; }
+ [Parameter, EditorRequired] public AcpSessionPickerState State { get; set; } = default!;
+ [Parameter] public int InitialIndex { get; set; }
+ [Parameter] public int? Width { get; set; }
+ [Parameter] public int? Height { get; set; }
+ [Parameter] public EventCallback<string> OnSelect { get; set; }
+ [Parameter] public EventCallback OnClose { get; set; }
+ private readonly string _focusKey = "acp-sessions-" + Guid.NewGuid().ToString("N");
+ private AcpSessionPickerState? _previous;
+ private int _selected, _start;
+ private bool _requestFocus = true;
+ private sealed record Draft(AcpSessionPickerState State, int Selected);
+ private int AvailableWidth => Math.Max(12, Width ?? Pane?.Width ?? Viewport.Width);
+ private int PanelWidth => Math.Min(AvailableWidth, 96);
+ private int PanelHeight => Math.Max(5, Height ?? Pane?.Height ?? Viewport.Height);
+ private int BoxHeight => Math.Min(PanelHeight - 1, State.Choices.Count * 2 + 5);
+ private int RowWidth => Math.Max(1, PanelWidth - 4);
+ private bool ShowDates => BoxHeight >= 7;
+ private bool ShowContext => BoxHeight >= 6;
+ private bool ShowSeparator => BoxHeight >= 8;
+ private int PageSize => Math.Max(1, (BoxHeight - 2 - (ShowContext ? 1 : 0) - (ShowSeparator ? 1 : 0)) / (ShowDates ? 2 : 1));
+ private string Title => Spectre.Console.Markup.Escape("Continue with " + (State.AgentName.Length > 0 ? char.ToUpperInvariant(State.AgentName[0]) + State.AgentName[1..] : "ACP agent"));
+ private string ProjectName => Path.GetFileName(Path.TrimEndingDirectorySeparator(State.Folder)) is { Length: > 0 } name ? name : State.Folder;
+ private string Context => ProjectName + " · " + State.Choices.Count + " conversations · Local time";
+ private string Footer => AvailableWidth >= 60
+     ? $"↑↓ Select · Enter Continue · Esc Cancel   {_selected + 1}/{State.Choices.Count}"
+     : AvailableWidth >= 35 ? $"↑↓ Select · Enter Open · Esc Cancel" : "↑↓ · Enter · Esc";
+ private string Escape(string text) => Spectre.Console.Markup.Escape(WorkspaceTabWindow.Fit(text, RowWidth));
+ protected override void OnParametersSet()
+ {
+  if (!ReferenceEquals(State, _previous))
+  {
+   _previous = State;
+   var saved = Pane?.PresentationState.GetValueOrDefault("acp-session-selection") as Draft;
+   _selected = Math.Clamp(saved is not null && ReferenceEquals(saved.State, State) ? saved.Selected : InitialIndex, 0, Math.Max(0, State.Choices.Count - 1));
+   Reveal(); _requestFocus = true;
+  }
+  Reveal();
+ }
+ private void Reveal() => _start = Math.Clamp(_selected - PageSize + 1, 0, Math.Max(0, State.Choices.Count - PageSize));
+ protected override async Task OnAfterRenderAsync(bool firstRender)
+ {
+  if (Pane is not null && !Pane.Active) return;
+  if (Pane is not null) Pane.FocusKey = _focusKey;
+  if (firstRender || _requestFocus || !Focus.IsFocused(_focusKey))
+  {
+   await Focus.FocusDeferredAsync(_focusKey);
+   _requestFocus = !Focus.IsFocused(_focusKey);
+  }
+ }
+ private async Task Select(int index)
+ {
+  _selected = index; Reveal(); _requestFocus = true;
+  await Focus.FocusDeferredAsync(_focusKey);
+ }
+ private async Task Key(KeyboardEventArgs key)
+ {
+  if (Pane is not null && !Pane.Active) return;
+  if (Pane?.Workspace.Key(Pane, key) == true) return;
+  switch (key.Key)
+  {
+   case "Escape": await OnClose.InvokeAsync(); return;
+   case "Enter": case "Return":
+    if (State.Choices.Count > 0) await OnSelect.InvokeAsync(State.Choices[_selected].Label);
+    return;
+   case "ArrowUp": case "UpArrow": _selected--; break;
+   case "ArrowDown": case "DownArrow": _selected++; break;
+   case "PageUp": _selected -= PageSize; break;
+   case "PageDown": _selected += PageSize; break;
+   case "Home": _selected = 0; break;
+   case "End": _selected = State.Choices.Count - 1; break;
+  }
+  _selected = Math.Clamp(_selected, 0, Math.Max(0, State.Choices.Count - 1)); Reveal();
+ }
+ public void Dispose()
+ {
+  if (Pane is not null) Pane.PresentationState["acp-session-selection"] = new Draft(State, _selected);
+ }
+}

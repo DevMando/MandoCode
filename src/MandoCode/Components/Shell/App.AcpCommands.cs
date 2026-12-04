@@ -214,6 +214,40 @@ public partial class App
 
     // ───────────── sessions ─────────────
 
+    private async Task<AcpSessionSelection> SelectAcpSessionAsync(string name, string? explicitId)
+    {
+        if (explicitId is not null)
+            return AcpSessionPicker.ValidId(explicitId) ? new(true, explicitId) : new(false, Error: "Invalid ACP session id.");
+        if (!Config.AcpAgents.TryGetValue(name, out var entry)) return new(false, Error: "ACP agent is no longer configured.");
+        var folder = ProjectRoot.ProjectRoot;
+        var remembered = Config.AllowPersistence ? AcpSessions.Get(name, folder)?.SessionId : null;
+        using var selection = CancellationTokenSource.CreateLinkedTokenSource(Lifetime.ApplicationStopping);
+        _acpSessionSelectionCts = selection;
+        using var cancelMenu = selection.Token.Register(() => ApprovalMenu.Cancel());
+        try
+        {
+            IReadOnlyList<Acp.Protocol.SessionInfo>? sessions;
+            Spinner.Start("Finding ACP sessions...");
+            try
+            {
+                if (Pane?.AcpAgentName == name && _acp is { Status: AcpRuntimeStatus.Ready } running)
+                    sessions = running.Support.CanList ? await running.ListSessionsAsync(selection.Token) : null;
+                else
+                    sessions = await AcpSessionPicker.DiscoverAsync(name, entry, folder, new AcpAgentLauncher(new FileTrustStore()),
+                        async plan => { Spinner.Stop(); return await ConfirmAcpLaunchAsync(plan); }, selection.Token);
+            }
+            finally { Spinner.Stop(); }
+            selection.Token.ThrowIfCancellationRequested();
+            var result = await AcpSessionPicker.ChooseAsync(sessions, folder, remembered,
+                new AcpSessionChoicePrompt(PromptGate, ApprovalMenu, () => KeyCoordinator.Suppress(), name, folder), text => Say(text, Color.Grey));
+            selection.Token.ThrowIfCancellationRequested();
+            return result;
+        }
+        catch (OperationCanceledException) { return new(false); }
+        catch (Exception ex) { return new(false, Error: "Could not find ACP sessions: " + ex.Message + " The current agent was kept."); }
+        finally { _acpSessionSelectionCts = null; }
+    }
+
     /// <summary>The session to continue for <c>--resume</c>, from what MandoCode remembers for this agent and folder.</summary>
     private AcpResumeRequest? TakeResumeRequest()
     {
@@ -221,6 +255,13 @@ public partial class App
             return null;
 
         pane.AcpResume = false;
+        if (pane.AcpResumeSessionId is { } selected)
+        {
+            pane.AcpResumeSessionId = null;
+            if (pane.AcpResumeFolder is { } selectedFolder) ProjectRoot.ProjectRoot = selectedFolder;
+            pane.AcpResumeFolder = null;
+            return new AcpResumeRequest(selected);
+        }
         if (!Config.AllowPersistence)
         {
             Say("Persistence is turned off in the settings, so no earlier session is remembered. Starting a new one.");
@@ -255,10 +296,26 @@ public partial class App
                 var messages = _acpHistory?.Messages() ?? [];
                 _acpMessages.AddRange(messages.Select(m => new ChatMsg { Role = m.Role, Text = m.Text }));
                 Say($"── Continued the agent's earlier session: {messages.Count} earlier message(s) restored ──", Color.Grey);
-                foreach (var message in messages)
+                if (_acpHistory?.Truncated == true)
+                    Say($"Showing recent history only (up to {AcpHistoryCollector.TurnLimit} turns; long entries are shortened).", Color.Grey);
+                foreach (var item in _acpHistory?.Items() ?? [])
                 {
+                    if (item.Tool is { } tool)
+                    {
+                        _acpTools?.Apply(tool);
+                        continue;
+                    }
+                    if (item.Plan is { } plan)
+                    {
+                        _acpTranscript?.SetPlan(plan);
+                        if (_acpTranscript?.TakePlan() is { } block) Print(block);
+                        continue;
+                    }
+                    var message = new ChatMsg { Role = item.Role!, Text = item.Text };
                     if (message.Role == "user")
                     {
+                        _acpTools?.BeginTurn();
+                        _acpTranscript?.BeginTurn();
                         Print(new Text("> " + message.Text, new Style(Color.Grey)));
                     }
                     else

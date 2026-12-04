@@ -4,8 +4,8 @@ using Spectre.Console;
 
 namespace MandoCode.Services.Acp;
 
-/// <summary>One entry of a question asked in the pane.</summary>
-public sealed record AcpChoice(string Label, Color Color);
+/// <summary>One choice. Label is returned by the prompt; session panels use Caption and Description for display.</summary>
+public sealed record AcpChoice(string Label, Color Color, string? Caption = null, string? Description = null);
 
 /// <summary>Asks the user to pick one entry; null when they dismissed the question.</summary>
 public interface IAcpChoicePrompt

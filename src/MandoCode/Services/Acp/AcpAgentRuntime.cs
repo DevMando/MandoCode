@@ -294,11 +294,11 @@ public sealed class AcpAgentRuntime : IAcpAgentRuntime
             var capabilities = client.Initialized!.AgentCapabilities;
             try
             {
-                if (capabilities.SessionCapabilities.CanResume())
-                    return (await client.ResumeSessionAsync(resume.SessionId, _workingDirectory, cancellationToken, _mcpServers).ConfigureAwait(false), AcpSessionOrigin.Resumed);
-
                 if (capabilities.LoadSession)
                     return (await client.LoadSessionAsync(resume.SessionId, _workingDirectory, _history ?? (_ => { }), cancellationToken, _mcpServers).ConfigureAwait(false), AcpSessionOrigin.Loaded);
+
+                if (capabilities.SessionCapabilities.CanResume())
+                    return (await client.ResumeSessionAsync(resume.SessionId, _workingDirectory, cancellationToken, _mcpServers).ConfigureAwait(false), AcpSessionOrigin.Resumed);
 
                 AddWarning("The agent can neither resume nor load sessions, so a new session was started.");
             }

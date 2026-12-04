@@ -20,6 +20,7 @@ public partial class App
     private AcpTranscriptAdapter? _acpTranscript;
     private AcpToolActivityStore? _acpTools;
     private CancellationTokenSource? _acpStartCts;
+    private CancellationTokenSource? _acpSessionSelectionCts;
     private AcpFolderChangeContext? _acpFolderChange;
     private string? _pendingAcpProjectNotice;
 
@@ -225,7 +226,7 @@ public partial class App
 
     /// <summary>Something of this pane is running or waiting for the user; a mode switch must not cut it off.</summary>
     private bool HasActiveWork =>
-        _requestCts is not null || _runningPeerRequest is not null || _planSelectActive || ApprovalMenu.IsActive;
+        _acpSessionSelectionCts is not null || _requestCts is not null || _runningPeerRequest is not null || _planSelectActive || ApprovalMenu.IsActive;
 
     private const string BusyMessage = "This agent is busy. Wait for it to finish (Escape cancels it), or use --new-panel to open the agent in another pane.";
 
@@ -248,21 +249,32 @@ public partial class App
     /// <c>/agent-acp &lt;name&gt;</c>: this pane runs the external agent from now on. The native session stays alive
     /// underneath; the user may explicitly carry a source-generated recap to the new agent.
     /// </summary>
-    private async Task<string?> SwitchToAcpAsync(string agentName, bool resume = false)
+    private async Task<string?> SwitchToAcpAsync(string agentName, bool resume = false, string? sessionId = null)
     {
         if (Pane is null) return "Agent panes are not available here.";
         if (HasActiveWork) return BusyMessage;
+        if (_acpStart?.IsCompleted == false) return BusyMessage;
+        var requestedResume = resume;
+        if (resume)
+        {
+            var selection = await SelectAcpSessionAsync(agentName, sessionId);
+            if (!selection.Proceed) return selection.Error ?? "Session selection cancelled.";
+            sessionId = selection.SessionId;
+            resume = sessionId is not null;
+            if (_paneStopped || _disposed || HasActiveWork) return BusyMessage;
+        }
         if (IsAcpPane)
         {
-            if (string.Equals(Pane.AcpAgentName, agentName, StringComparison.OrdinalIgnoreCase)
+            if (!requestedResume && string.Equals(Pane.AcpAgentName, agentName, StringComparison.OrdinalIgnoreCase)
                 && _acp is { Status: AcpRuntimeStatus.Ready or AcpRuntimeStatus.Starting })
                 return $"This pane already runs '{agentName}'. Use /agent-acp restart to start it again.";
         }
-        var handoff = resume ? (Proceed: true, Snapshot: (ContextSnapshot?)null, Error: (string?)null) : await PrepareAgentHandoffAsync();
+        var handoff = requestedResume ? (Proceed: true, Snapshot: (ContextSnapshot?)null, Error: (string?)null) : await PrepareAgentHandoffAsync();
         if (!handoff.Proceed) return handoff.Error ?? "Agent switch cancelled.";
         if (IsAcpPane) await TearDownAcpAsync();
 
         AcpPaneMode.Enter(Pane, agentName, resume);
+        Pane.AcpResumeSessionId = sessionId;
         if (handoff.Snapshot is { } recap) Snapshots.Queue(recap);
         _acpFolderChange = null;
         _pendingAcpProjectNotice = null;
@@ -369,7 +381,6 @@ public partial class App
     {
         _lastRequestError = null;
         _lastCompletedReply = null;
-        _acpMessages.Add(new ChatMsg { Role = "user", Text = input });
         (Pane?.Session ?? TuiConsole.Current)?.BeginToolTurn();
         TuiConsole.WriteLine();
 
@@ -398,6 +409,7 @@ public partial class App
                 return;
             }
 
+            _acpMessages.Add(new ChatMsg { Role = "user", Text = input });
             Spinner.Start("Thinking...");
             var driver = new AcpTurnDriver(new PaneSink(this), AcpEntry, _acpTranscript);
             var bridge = Pane?.Services.GetRequiredService<AcpRuntimeHolder>().Bridge;
@@ -521,22 +533,39 @@ public partial class App
     /// <summary>What <c>/agent-acp &lt;name&gt;</c> and <c>/agent-acp restart</c> do in this pane.</summary>
     private sealed class PaneHost(App app) : IAcpPaneHost
     {
-        public async Task<string?> OpenPaneAsync(string agentName, bool resume = false)
+        public async Task<string?> OpenPaneAsync(string agentName, bool resume = false, string? sessionId = null)
         {
             if (app.Pane is null) return "Agent panes are not available here.";
+            var choosing = resume && sessionId is null;
+            if (choosing && (app.HasActiveWork || app._acpStart?.IsCompleted == false))
+                return "Wait for this agent to finish before choosing a session, or specify a session id with --new-panel.";
+            if (app.Pane.Workspace.Panes.Count >= 4) return "Four agent panes are already open. Close one first.";
+            if (resume)
+            {
+                var selection = await app.SelectAcpSessionAsync(agentName, sessionId);
+                if (!selection.Proceed) return selection.Error ?? "Session selection cancelled.";
+                sessionId = selection.SessionId;
+                resume = sessionId is not null;
+                if (app._paneStopped || app._disposed || (choosing && app.HasActiveWork)) return BusyMessage;
+            }
             string? result = null;
             await app.InvokeAsync(() =>
             {
                 var workspace = app.Pane.Workspace;
                 var before = workspace.Panes.Count;
                 var pane = workspace.Add(acpAgent: agentName, acpResume: resume);
+                if (workspace.Panes.Count > before)
+                {
+                    pane.AcpResumeSessionId = sessionId;
+                    pane.AcpResumeFolder = sessionId is null ? null : app.ProjectRoot.ProjectRoot;
+                }
                 if (workspace.Panes.Count == before || pane.AcpAgentName != agentName)
                     result = "Four agent panes are already open. Close one first.";
             });
             return result;
         }
 
-        public Task<string?> SwitchAsync(string agentName, bool resume = false) => app.SwitchToAcpAsync(agentName, resume);
+        public Task<string?> SwitchAsync(string agentName, bool resume = false, string? sessionId = null) => app.SwitchToAcpAsync(agentName, resume, sessionId);
 
         public Task<string?> SessionsAsync() => app.ListAcpSessionsAsync();
 

@@ -32,6 +32,7 @@ public sealed class ApprovalSelectCoordinator
     private readonly object _gate = new();
 
     public bool IsActive { get; private set; }
+    public Acp.AcpSessionPickerState? SessionPicker { get; private set; }
     public IReadOnlyList<Option> Options { get; private set; } = Array.Empty<Option>();
 
     /// <summary>What the menu is deciding on, when it's too long to print above the menu — a long
@@ -62,7 +63,8 @@ public sealed class ApprovalSelectCoordinator
         IReadOnlyList<PreviewLine>? preview = null,
         string? previewTitle = null,
         bool cancelOnEscape = false,
-        int initialIndex = 0)
+        int initialIndex = 0,
+        Acp.AcpSessionPickerState? sessionPicker = null)
     {
         TaskCompletionSource<string> tcs;
         lock (_gate)
@@ -75,6 +77,7 @@ public sealed class ApprovalSelectCoordinator
             tcs = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
             _tcs = tcs;
             Options = options;
+            SessionPicker = sessionPicker;
             Preview = preview ?? Array.Empty<PreviewLine>();
             PreviewTitle = previewTitle;
             CancelOnEscape = cancelOnEscape;
@@ -97,6 +100,7 @@ public sealed class ApprovalSelectCoordinator
             Options = Array.Empty<Option>();
             Preview = Array.Empty<PreviewLine>();
             PreviewTitle = null;
+            SessionPicker = null;
             CancelOnEscape = false;
             InitialIndex = 0;
         }

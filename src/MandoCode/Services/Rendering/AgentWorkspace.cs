@@ -249,6 +249,8 @@ public sealed class AgentPane(int id, AsyncServiceScope scope, AgentWorkspace wo
     public string? AcpAgentName { get; internal set; }
     /// <summary>The pane was opened with <c>--resume</c>: continue the agent's last session for this folder when it starts (consumed once).</summary>
     public bool AcpResume { get; internal set; }
+    public string? AcpResumeSessionId { get; internal set; }
+    public string? AcpResumeFolder { get; internal set; }
     /// <summary>Header text for an ACP pane (agent version, mode, folder); set by the pane's component.</summary>
     public string? AcpHeader { get; set; }
     public int Id { get; } = id;

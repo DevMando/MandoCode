@@ -53,10 +53,18 @@
     GitChangesOpen="@_gitChangesOpen"
     OnGitChangesClose="CloseGitChanges"
     OnGitDiscarded="GitDiscarded"
+    SessionPickerOpen="@(ApprovalMenu.SessionPicker is not null)"
     HistoryOpen="@_historyActive"
     OnHistoryClose="CloseHistory"
     OnHistoryRestore="RestoreArchivedAgent"
     OnChangeDirectory="@(() => HandleVdomSubmit("/change-directory"))">
+<SessionPicker>
+@if (ApprovalMenu.SessionPicker is { } sessionPicker)
+{
+    <AcpSessionPickerPanel State="@sessionPicker" InitialIndex="@ApprovalMenu.InitialIndex"
+                           OnSelect="HandleApprovalMenuSubmit" OnClose="HandleApprovalMenuCancel" />
+}
+</SessionPicker>
 <Header>
 <Banner />
 
@@ -130,7 +138,7 @@
    SelectionPrompt so the keyboard pump is the only console reader and arrow keys can't be
    stolen mid-prompt, which previously hung a plan step. Bridged via
    ApprovalSelectCoordinator (TCS). *@
-@if (ApprovalMenu.IsActive)
+@if (ApprovalMenu.IsActive && ApprovalMenu.SessionPicker is null)
 {
     @* A decision on something too long to print (a long diff) shows it here, scrolled with
        PgUp/PgDn from the menu, which keeps focus. *@
@@ -1725,11 +1733,18 @@
         Pane.RestoreFrom = null;
     }
 
+    private bool _sessionPickerWasOpen;
     private void OnApprovalMenuStateChanged()
     {
         _approvalMenuOptions = ApprovalMenu.Options
             .Select(o => new ApprovalSelect.Option(o.Text, o.Color))
             .ToList();
+        var sessionPickerOpen = ApprovalMenu.SessionPicker is not null;
+        if (sessionPickerOpen != _sessionPickerWasOpen)
+        {
+            _sessionPickerWasOpen = sessionPickerOpen;
+            Pane?.Workspace.Refresh();
+        }
         _approvalPreviewOffset = 0;   // every request starts at the top of its preview
         InvokeAsync(StateHasChanged);
     }
