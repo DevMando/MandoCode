@@ -49,7 +49,7 @@ internal sealed class MockAgent
     private string _mode = "default";
 
     // config-options / sessions / load-only
-    private bool CanResumeSessions => _scenario is "sessions" or "sessions-cross-folder";
+    private bool CanResumeSessions => _scenario is "sessions" or "sessions-cross-folder" or "resume-only";
     private bool Config => CanResumeSessions || _scenario is "config-options" or "load-only";
     private bool Sessions => CanResumeSessions || _scenario == "load-only";
     private readonly Dictionary<string, string> _values = new() { ["mode"] = "default", ["model"] = "model-a", ["effort"] = "medium" };
@@ -227,7 +227,7 @@ internal sealed class MockAgent
                     ["agentInfo"] = new JsonObject { ["name"] = "mock-" + _scenario, ["version"] = "0.0.1" },
                     ["agentCapabilities"] = new JsonObject
                     {
-                        ["loadSession"] = Sessions,
+                        ["loadSession"] = Sessions && _scenario != "resume-only",
                         ["promptCapabilities"] = new JsonObject { ["image"] = false, ["audio"] = false, ["embeddedContext"] = true },
                         ["sessionCapabilities"] = CanResumeSessions
                             ? new JsonObject { ["list"] = new JsonObject(), ["resume"] = new JsonObject(), ["close"] = new JsonObject() }

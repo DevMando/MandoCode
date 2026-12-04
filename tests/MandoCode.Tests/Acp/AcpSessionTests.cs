@@ -155,10 +155,53 @@ public class AcpSessionTests : IDisposable
         Assert.Equal("echo: again", await ReplyAsync(runtime, "again").Within(20));
     }
 
+    [Fact]
+    public async Task ResumeOnlyAdapterKeepsContextWithoutHistoryReplay()
+    {
+        var first = await ConnectedAsync(Runtime("resume-only"));
+        var id = first.SessionId!;
+        await ReplyAsync(first, "remember");
+        await first.DisposeAsync();
+        var updates = new List<SessionUpdate>();
+        var second = await ConnectedAsync(Runtime("resume-only", new AcpResumeRequest(id), updates.Add));
+        Assert.Equal(AcpSessionOrigin.Resumed, second.SessionOrigin);
+        Assert.Equal(id, second.SessionId);
+        Assert.Empty(updates);
+    }
+
+    [Fact]
+    public async Task ReadOnlyDiscoveryListsMultipleSessionsWithoutCreatingAnotherConversation()
+    {
+        var first = await ConnectedAsync(Runtime("sessions"));
+        var firstId = first.SessionId!;
+        await ReplyAsync(first, "first question");
+        await first.NewConversationAsync(CancellationToken.None);
+        var secondId = first.SessionId!;
+        await first.DisposeAsync();
+        var config = new AcpAgentConfig { Command = _host, Args = [MockDll, "sessions"], StartupTimeoutSeconds = 20 };
+        config.Env["MOCK_SESSION_STORE"] = _store;
+        var sessions = await AcpSessionPicker.DiscoverAsync("mock", config, _work, new AcpAgentLauncher(_trust),
+            _ => Task.FromResult(true), CancellationToken.None).Within(40);
+        Assert.Equal(2, sessions!.Count);
+        Assert.Contains(sessions, s => s.SessionId == firstId);
+        Assert.Contains(sessions, s => s.SessionId == secondId);
+    }
+
+    [Fact]
+    public async Task DiscoveryWithoutListSupportReturnsFallbackWithoutStartingASession()
+    {
+        var config = new AcpAgentConfig { Command = _host, Args = [MockDll, "load-only"], StartupTimeoutSeconds = 20 };
+        config.Env["MOCK_SESSION_STORE"] = _store;
+        var sessions = await AcpSessionPicker.DiscoverAsync("mock", config, _work, new AcpAgentLauncher(_trust),
+            _ => Task.FromResult(true), CancellationToken.None).Within(40);
+        Assert.Null(sessions);
+        Assert.False(File.Exists(_store));
+    }
+
     // ─────────── resume / load / list ───────────
 
     [Fact]
-    public async Task Resume_ContinuesTheSameSession_WithoutReplayingMessages()
+    public async Task Resume_PrefersLoadAndReplaysHistory_WhenBothCapabilitiesAreAdvertised()
     {
         string id;
         var first = await ConnectedAsync(Runtime("sessions"));
@@ -169,9 +212,11 @@ public class AcpSessionTests : IDisposable
         var replayed = new List<SessionUpdate>();
         var second = await ConnectedAsync(Runtime("sessions", new AcpResumeRequest(id), replayed.Add));
 
-        Assert.Equal(AcpSessionOrigin.Resumed, second.SessionOrigin);
+        Assert.Equal(AcpSessionOrigin.Loaded, second.SessionOrigin);
         Assert.Equal(id, second.SessionId);
-        Assert.Empty(replayed);
+        Assert.Collection(replayed,
+            u => Assert.Equal("hello", ((TextContent)Assert.IsType<UserMessageChunk>(u).Content).Text),
+            u => Assert.Equal("echo: hello", ((TextContent)Assert.IsType<AgentMessageChunk>(u).Content).Text));
         Assert.Empty(second.StartupWarnings);
     }
 
@@ -217,7 +262,7 @@ public class AcpSessionTests : IDisposable
         var target = Path.Combine(_work, "new-project");
         Directory.CreateDirectory(target);
         var restarted = await ConnectedAsync(Runtime(scenario, new AcpResumeRequest(id), folder: target));
-        Assert.Equal(accepts ? AcpSessionOrigin.Resumed : AcpSessionOrigin.New, restarted.SessionOrigin);
+        Assert.Equal(accepts ? AcpSessionOrigin.Loaded : AcpSessionOrigin.New, restarted.SessionOrigin);
         Assert.Equal(accepts, restarted.SessionId == id);
         var listed = await restarted.ListSessionsAsync(CancellationToken.None).Within(20);
         Assert.Contains(listed, session => session.SessionId == restarted.SessionId && AcpPaths.SameFolder(session.Cwd, target));
