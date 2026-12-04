@@ -8,6 +8,8 @@ All notable changes to MandoCode will be documented in this file.
 
 **Highlights**
 
+- Choose an earlier ACP conversation with `--resume`, or continue a specific session id, and restore its recent messages and completed activity when the adapter supports history loading.
+
 - Run ACP builds, tests, and scripts through MandoCode-managed terminals, with live output and lifecycle cleanup via ACP v1 or the built-in MCP bridge.
 
 - Collaborate between ACP and native Ollama agents with agent mentions, questions, background tasks, messages, and progress tracking.
@@ -24,6 +26,8 @@ All notable changes to MandoCode will be documented in this file.
 - Clear the clipboard attachment message reliably after sending a prompt.
 
 ### Added
+
+- Add a folder-scoped ACP session picker before switching agents, with direct session IDs and `--new-panel` support. Show choices in a dedicated panel with readable titles, local update times, keyboard paging, and clear continue/cancel controls at the lower right. Hide workspace/agent chrome while the picker is open and restore it without remounting the conversation; keep full IDs in the plain session list. Keep the current pane on cancellation, follow bounded session-list pagination, and fall back to the last remembered session for agents without listing support. Prefer history loading over resume, restore bounded messages, completed tool calls and plans, suppress replay-time permission prompts, and queue new input until loading finishes.
 
 - Run non-interactive commands in host-managed ACP terminals through the five ACP v1 `terminal/*` methods or the built-in MCP terminal tools. Stream bounded stdout/stderr into persistent command rows, report exit status, preserve displayed output after release, and isolate IDs by session. Cancel command trees on Escape and clean up on session clear, crash, restart, folder change, and closure. Apply configured ACP environment rules, validate working directories, and cap command duration, output, and terminal counts. Disable both routes per agent with `clientTerminals: false`; the reusable process backend does not require ACP v2.
 
@@ -79,6 +83,8 @@ All notable changes to MandoCode will be documented in this file.
 - Refresh the prompt after submission so the clipboard attachment message clears reliably.
 
 ### Test coverage
+
+- The ACP session picker/history update passed 2,069 tests with one existing skip on .NET 10 Release. Coverage includes read-only discovery against the mock adapter, folder filtering and duplicate IDs, picker cancellation for current/new panes, direct IDs without local persistence, history-load preference and resume-only fallback, bounded text/tool/plan replay, repeated pagination cursors, suppression of replay permissions, reused tool IDs across turns, queued input delivered once after history, local date conversion, panel placement, hidden IDs, and keyboard selection/paging at narrow sizes. A further 71 focused workspace and layout checks passed after the fullscreen refinement, including real terminal footer placement and chrome restoration without disposing the conversation.
 
 - The ACP terminal update passed 2,038 tests with one existing skip on .NET 10 Release. Coverage includes all five ACP terminal methods, real MCP terminal calls, capability opt-out, active-session validation, literal arguments/environment, stdout/stderr and non-newline streaming, bounded UTF-8 tail output under a large flood, exit status, cancellation with child processes, per-pane isolation, and cleanup on clear, crash, and disposal. Terminal DTOs are checked against the vendored official v1 schema.
 

@@ -523,8 +523,20 @@ slash commands appear with the connected agent's name. Alt+V attaches an image w
 Changing folders restarts only that ACP pane and keeps the transcript. MandoCode attempts to continue its session;
 if the adapter starts fresh, choose whether to carry recent text context. A project-change note tells the agent to
 re-read files before the next request. `/clear` starts a fresh ACP conversation and discards pending context.
-`/agent-acp <name> --resume` requests the remembered session for this folder; `/agent-acp sessions` lists available
-sessions when supported. Agent memory and session continuation depend on the adapter.
+`/acp-agent <name> --resume` lists this folder's sessions and lets you choose which conversation to continue.
+One session is selected directly; Escape cancels without replacing the current agent. A dedicated panel shows up to
+100 sessions with readable titles and local update times. Use arrows or Page Up/Down to browse and Enter to continue;
+IDs stay out of the picker. Workspace and agent bars are hidden while choosing; navigation controls sit at the lower
+right. Use `/acp-agent <name> --resume <session-id>` to continue an explicit id, optionally with `--new-panel`; quote
+ids containing spaces. `/acp-agent sessions` remains a plain list
+with full ids. The `/agent-acp` spelling also works.
+
+When supported, MandoCode loads the session and restores user/agent messages, completed tool activity, and plans
+between history separators. The display keeps up to 40 recent turns and 240 entries, with long text shortened and
+an overall text budget; this does not trim the agent's own memory. Replay does not run tools or ask for permissions,
+and prompts typed while history loads wait for it to finish. Agents without history loading can resume their context
+without displaying earlier messages. Agents without session listing use the last remembered id for this folder;
+when no session is available, a new conversation starts. Agent memory and continuation depend on the adapter.
 
 ACP agents receive a built-in `mandocode` MCP server for the open-agent directory, collaboration, and saved
 conversation snapshots. Type `@`, then Tab to select another agent. Try `Ask @Ares what it found and let me know
