@@ -312,7 +312,7 @@ public class TuiLayoutTests
         });
     }
 
-    private static VNode? ToVNode(HtmlNode html)
+    internal static VNode? ToVNode(HtmlNode html)
     {
         if (html.NodeType == HtmlNodeType.Text)
         {
@@ -326,7 +326,7 @@ public class TuiLayoutTests
         return node;
     }
 
-    private static string Render(Spectre.Console.Rendering.IRenderable renderable, int width)
+    internal static string Render(Spectre.Console.Rendering.IRenderable renderable, int width)
     {
         var writer = new StringWriter();
         var console = AnsiConsole.Create(new AnsiConsoleSettings

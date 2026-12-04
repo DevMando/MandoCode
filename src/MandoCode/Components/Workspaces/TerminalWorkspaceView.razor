@@ -8,6 +8,8 @@
 @implements IDisposable
 
 <Flex Direction="FlexDirection.Column" FillWidth="true" FillHeight="true">
+    @if (!SessionPickerOpen)
+    {
     <Box Height="1" FillWidth="true">
         <Flex Direction="FlexDirection.Row" FillWidth="true">
             @if (LabelWidth > 0)
@@ -50,13 +52,14 @@
             <WorkspacePicker Height="@PickerHeight" Revision="@_revision" OnClose="ClosePicker" />
         </Box>
     }
+    }
     <Box FillWidth="true" FillHeight="true">
         @foreach (var workspace in Registry.Entries)
         {
-            <WorkspaceSurface Workspace="workspace" ReservedHeight="@(2 + TipHeight + (Registry.IsWorkspacePickerOpen ? PickerHeight : 0))" AgentBody="AgentBody" Revision="@_revision" />
+            <WorkspaceSurface Workspace="workspace" ReservedHeight="@(SessionPickerOpen ? 0 : 2 + TipHeight + (Registry.IsWorkspacePickerOpen ? PickerHeight : 0))" AgentBody="AgentBody" Revision="@_revision" />
         }
     </Box>
-    @if (TipHeight > 0)
+    @if (!SessionPickerOpen && TipHeight > 0)
     {
         <Box Height="@TipHeight" FillWidth="true">
             <Rows>
@@ -75,6 +78,7 @@
 
 @code {
     [Parameter] public RenderFragment<AgentPane>? AgentBody { get; set; }
+    private bool SessionPickerOpen => Registry.Active.SelectedPane?.Services.GetRequiredService<ApprovalSelectCoordinator>().SessionPicker is not null;
     private long _revision;
     private static readonly Color BarBackground = new(22, 26, 30);
     private readonly WorkspaceTabWindow _tabs = new();

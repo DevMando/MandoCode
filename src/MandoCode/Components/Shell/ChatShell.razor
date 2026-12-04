@@ -6,6 +6,12 @@
 @implements IDisposable
 
 <CascadingValue Value="_explorerFocus" IsFixed="true">
+@if (SessionPickerOpen)
+{
+    <Box FillWidth="true" FillHeight="true">@SessionPicker</Box>
+}
+else
+{
 <Flex Direction="FlexDirection.Column" FillWidth="true" FillHeight="true">
     <Flex Direction="FlexDirection.Row" FillWidth="true" FillHeight="true">
         @if (!NarrowPanel)
@@ -121,6 +127,7 @@
         <CascadingValue Name="AgentContentWidth" Value="@AvailableWidth">@Bottom</CascadingValue>
     }
 </Flex>
+}
 </CascadingValue>
 @code {
     [CascadingParameter] public AgentPane? Pane { get; set; }
@@ -167,6 +174,8 @@
         if (Pane is not null) { Pane.ExplorerFocus = _explorerFocus; Pane.IsGitDiffOpen = () => GitChangesOpen && _gitDiffOpen; }
     }
     private TuiSession Session { get; set; } = default!;
+    [Parameter] public bool SessionPickerOpen { get; set; }
+    [Parameter] public RenderFragment? SessionPicker { get; set; }
     [Parameter] public RenderFragment? Header { get; set; }
     [Parameter] public RenderFragment? Footer { get; set; }
     [Parameter] public string ProjectDirectory { get; set; } = "";
