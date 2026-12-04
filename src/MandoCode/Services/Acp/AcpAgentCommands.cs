@@ -20,13 +20,13 @@ public interface IAcpAgentCatalog
 public interface IAcpPaneHost
 {
     /// <summary>Opens a new pane running the agent. Null on success, otherwise what to tell the user.</summary>
-    Task<string?> OpenPaneAsync(string agentName, bool resume = false);
+    Task<string?> OpenPaneAsync(string agentName, bool resume = false, string? sessionId = null);
 
     /// <summary>
     /// Switches the current pane to the agent (closing the ACP agent it already runs, if any). The native session stays
     /// alive underneath. Null on success, otherwise what to tell the user (for example when the pane is busy).
     /// </summary>
-    Task<string?> SwitchAsync(string agentName, bool resume = false);
+    Task<string?> SwitchAsync(string agentName, bool resume = false, string? sessionId = null);
 
     /// <summary>Prints the agent's sessions for this pane's folder. Null on success, otherwise what to tell the user.</summary>
     Task<string?> SessionsAsync();
@@ -45,7 +45,7 @@ public interface IAcpPaneHost
 public sealed class AcpAgentCommands
 {
     public const string Usage =
-        "Usage: /agent-acp [list] | <name> [--new-panel] [--resume] | restart | stop | sessions | status [name] | add <name> <command> [args...] | test <name> | remove <name> | enable <name> | disable <name>";
+        "Usage: /agent-acp [list] | <name> [--new-panel] [--resume [session-id]] | restart | stop | sessions | status [name] | add <name> <command> [args...] | test <name> | remove <name> | enable <name> | disable <name>";
 
     private static readonly HashSet<string> Reserved = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -161,13 +161,19 @@ public sealed class AcpAgentCommands
             }
         }
 
-        if (names.Count != 1)
+        if (names.Count != 1 && !(resume && names.Count == 2))
         {
             error.WriteLine(Usage);
             return;
         }
 
         var name = names[0];
+        var sessionId = names.Count == 2 ? names[1] : null;
+        if (sessionId is not null && !AcpSessionPicker.ValidId(sessionId))
+        {
+            error.WriteLine("Session ids must be nonempty, at most 1024 characters, and contain no control characters.");
+            return;
+        }
         if (!_catalog.Agents.TryGetValue(name, out var agent))
         {
             error.WriteLine($"Unknown /agent-acp command '{name}'.");
@@ -181,12 +187,12 @@ public sealed class AcpAgentCommands
             error.WriteLine("Opening an agent pane is not available here.");
         else if (newPanel)
         {
-            if (await _host.OpenPaneAsync(name, resume) is { } openError)
+            if (await _host.OpenPaneAsync(name, resume, sessionId) is { } openError)
                 error.WriteLine(openError);
             else
                 output.WriteLine($"Opened ACP agent '{name}' in a new pane.");
         }
-        else if (await _host.SwitchAsync(name, resume) is { } switchError)
+        else if (await _host.SwitchAsync(name, resume, sessionId) is { } switchError)
             error.WriteLine(switchError);
     }
 

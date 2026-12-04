@@ -412,10 +412,11 @@ public class AcpAgentCommandsTests : IDisposable
         public string? OpenError { get; set; }
         public string? SwitchError { get; set; }
         public List<string> Resumed { get; } = [];
+        public string? SelectedSessionId;
         public int SessionListings;
         public string? SessionsError { get; set; }
-        public Task<string?> OpenPaneAsync(string agentName, bool resume = false) { Opened.Add(agentName); if (resume) Resumed.Add("open:" + agentName); return Task.FromResult(OpenError); }
-        public Task<string?> SwitchAsync(string agentName, bool resume = false) { Switched.Add(agentName); if (resume) Resumed.Add("switch:" + agentName); return Task.FromResult(SwitchError); }
+        public Task<string?> OpenPaneAsync(string agentName, bool resume = false, string? sessionId = null) { SelectedSessionId = sessionId; Opened.Add(agentName); if (resume) Resumed.Add("open:" + agentName); return Task.FromResult(OpenError); }
+        public Task<string?> SwitchAsync(string agentName, bool resume = false, string? sessionId = null) { SelectedSessionId = sessionId; Switched.Add(agentName); if (resume) Resumed.Add("switch:" + agentName); return Task.FromResult(SwitchError); }
         public Task<string?> SessionsAsync() { SessionListings++; return Task.FromResult(SessionsError); }
         public Task<string?> StopAsync() { Stops++; return Task.FromResult<string?>(null); }
         public Task<string?> RestartAsync() { Restarts++; return Task.FromResult<string?>(null); }
@@ -435,6 +436,19 @@ public class AcpAgentCommandsTests : IDisposable
 
         Assert.Equal(["CLAUDE"], host.Switched);
         Assert.Empty(host.Opened);
+    }
+
+    [Theory]
+    [InlineData("claude --resume \"opaque $(literal) id\"")]
+    [InlineData("claude --new-panel --resume \"opaque $(literal) id\"")]
+    public async Task DirectSessionIdIsPassedToHostAsOpaqueData(string arguments)
+    {
+        _catalog.Stored["claude"] = new AcpAgentConfig { Command = _host };
+        var host = new FakeHost();
+        await RunWith(arguments, host);
+        Assert.Equal("opaque $(literal) id", host.SelectedSessionId);
+        Assert.Single(host.Resumed);
+        Assert.Equal("", _err.ToString());
     }
 
     [Theory]

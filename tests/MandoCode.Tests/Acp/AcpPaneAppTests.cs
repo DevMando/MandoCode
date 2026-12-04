@@ -37,7 +37,7 @@ public class AcpPaneAppTests
             h.Services = AcpTestHost.Services(h.Folder);
             h.Pane = h.Services.GetRequiredService<AgentWorkspace>().Add(acpAgent: "claude");
             h.App = new App { Pane = h.Pane };
-            foreach (var name in new[] { "ApprovalMenu", "PromptGate", "KeyCoordinator", "Config", "ProjectRoot", "Shell", "Spinner" })
+            foreach (var name in new[] { "ApprovalMenu", "PromptGate", "KeyCoordinator", "Config", "ProjectRoot", "Shell", "Spinner", "Lifetime" })
             {
                 var property = typeof(App).GetProperty(name, BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public)!;
                 property.SetValue(h.App, h.Pane.Services.GetRequiredService(property.PropertyType));
@@ -780,6 +780,88 @@ public class AcpPaneAppTests
         h.Pane.AcpResume = true;
 
         Assert.Null(Take(h));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task CancelledSessionPickerKeepsTheCurrentPaneRuntimeAndMessages(bool newPanel)
+    {
+        await using var h = Harness.Create();
+        h.Pane.Services.GetRequiredService<MandoCodeConfig>().AcpAgents["claude"] = new AcpAgentConfig { Command = "unused" };
+        h.Runtime.Support = new(true, true, true, false);
+        h.Runtime.Sessions = [new() { SessionId = "a", Cwd = h.Folder }, new() { SessionId = "b", Cwd = h.Folder }];
+        h.AcpMessages.Add(new() { Role = "user", Text = "Keep my conversation" });
+        var paneCount = h.Pane.Workspace.Panes.Count;
+        var host = (IAcpPaneHost)Activator.CreateInstance(typeof(App).GetNestedType("PaneHost", BindingFlags.NonPublic)!, h.App)!;
+        var switchTask = newPanel ? host.OpenPaneAsync("claude", true) : host.SwitchAsync("claude", true);
+        await h.AnswerMenuAsync("");
+        Assert.Contains("cancelled", await switchTask);
+        Assert.Same(h.Runtime, Field<IAcpAgentRuntime>(h.App, "_acp"));
+        Assert.False(h.Runtime.Disposed);
+        Assert.Equal("Keep my conversation", Assert.Single(h.AcpMessages).Text);
+        Assert.Equal(paneCount, h.Pane.Workspace.Panes.Count);
+        Assert.Equal(AgentRuntime.Acp, h.Pane.Runtime);
+    }
+
+    [Fact]
+    public async Task ExplicitResumeIdWorksWithoutPersistenceAndRetainsSelectedFolder()
+    {
+        await using var h = Harness.Create();
+        h.Pane.Services.GetRequiredService<MandoCodeConfig>().AllowPersistence = false;
+        h.Pane.AcpResume = true;
+        h.Pane.AcpResumeSessionId = "selected";
+        h.Pane.AcpResumeFolder = Path.Combine(h.Folder, "selected-project");
+        Assert.Equal("selected", Take(h)?.SessionId);
+        Assert.Equal(Path.Combine(h.Folder, "selected-project"), h.Root.ProjectRoot);
+        Assert.Null(h.Pane.AcpResumeSessionId);
+        Assert.Null(Take(h));
+    }
+
+    [Fact]
+    public async Task InputTypedDuringReplayWaitsAndFollowsRestoredMessagesWithoutResendingThem()
+    {
+        await using var h = Harness.Create();
+        var startup = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        SetField(h.App, "_acpStart", startup.Task);
+        var send = (Task)typeof(App).GetMethod("ProcessAcpRequestAsync", BindingFlags.Instance | BindingFlags.NonPublic)!
+            .Invoke(h.App, ["New question", CancellationToken.None])!;
+        Assert.Empty(h.Runtime.Prompts);
+        Assert.Empty(h.AcpMessages);
+        h.AcpMessages.Add(new() { Role = "user", Text = "Restored question" });
+        h.AcpMessages.Add(new() { Role = "assistant", Text = "Restored answer" });
+        h.Runtime.Succeed(StopReasons.EndTurn);
+        startup.SetResult(true);
+        await send;
+        Assert.Equal("New question", h.AcpMessages[2].Text);
+        var prompt = string.Join("\n", Assert.Single(h.Runtime.Prompts).OfType<TextContent>().Select(t => t.Text));
+        Assert.Contains("New question", prompt);
+        Assert.DoesNotContain("Restored question", prompt);
+        Assert.DoesNotContain("Restored answer", prompt);
+    }
+
+    [Fact]
+    public async Task LoadedHistoryRendersMessagesToolsAndPlansWithoutStartingWork()
+    {
+        await using var h = Harness.Create();
+        var history = new AcpHistoryCollector();
+        history.Add(new UserMessageChunk { Content = new TextContent("Earlier question") });
+        history.Add(new ToolCall { ToolCallId = "read", Title = "Read previous file", Status = ToolCallStatuses.Completed });
+        history.Add(new Plan { Entries = [new PlanEntry { Content = "Previous plan step", Status = PlanEntryStatuses.Completed }] });
+        history.Add(new AgentMessageChunk { Content = new TextContent("Earlier answer") });
+        SetField(h.App, "_acpHistory", history);
+        SetField(h.App, "_acpTools", new AcpToolActivityStore(h.Pane.Session.UpdateAcpTool));
+        SetField(h.App, "_acpTranscript", new AcpTranscriptAdapter(_ => new Spectre.Console.Text("diff"), h.Folder));
+        h.Runtime.SessionOrigin = AcpSessionOrigin.Loaded;
+        typeof(App).GetMethod("AnnounceSession", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(h.App, [h.Runtime]);
+        Assert.Contains("Earlier question", h.Output);
+        Assert.Contains("Earlier answer", h.Output);
+        Assert.Contains("Read previous file", h.Output);
+        Assert.Contains("Previous plan step", h.Output);
+        Assert.Contains("end of restored conversation", h.Output);
+        Assert.Equal(2, h.AcpMessages.Count);
+        Assert.Empty(h.Runtime.Prompts);
+        Assert.False((bool)typeof(App).GetProperty("HasActiveWork", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(h.App)!);
     }
 
     [Fact]

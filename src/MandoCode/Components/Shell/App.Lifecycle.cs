@@ -14,6 +14,7 @@ public partial class App
         _paneStopped = true;
         _requestCts?.Cancel();
         _acpStartCts?.Cancel();
+        _acpSessionSelectionCts?.Cancel();
         _snapshotCompletion?.TrySetResult();
         _setupCompletion?.TrySetResult(new(false, true, null));
         _historyTcs?.TrySetResult();
