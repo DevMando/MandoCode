@@ -1,10 +1,18 @@
 @namespace MandoCode.Components
 @using Spectre.Console;
 
-<AsciiArt Lines="@Artwork" />
+@if (Compact)
+{
+    <Markup Content="MandoCode" Foreground="@PaneColors.For(Pane, new Color(198, 120, 221))" Decoration="Decoration.Bold" />
+}
+else
+{
+    <AsciiArt Lines="@Artwork" />
+}
 
 @code {
     [CascadingParameter] public AgentPane? Pane { get; set; }
+    private bool Compact => Pane is not null && (Pane.Id > 1 || Pane.Workspace.Panes.Count > 1 || Pane.Width < 85 || Pane.Height < 22);
 
     // Gate the easter-egg roll so it happens at most once per process launch.
     // Razor re-instantiates components on some re-renders, which otherwise fires
