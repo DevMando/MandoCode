@@ -75,6 +75,7 @@ All notable changes to MandoCode will be documented in this file.
 
 ### Fixed
 
+- Keep ACP/MCP pipe acceptance and authentication independent of the creating synchronization context so a busy UI or test context cannot stall the handshake. Allow a bounded 30-second authentication window and report the failing proxy stage and exception type without exposing credentials or pipe names.
 - Retain ACP session updates that arrive before session creation or resume has finished registering the session ID. This prevents intermittent missing advertised commands at startup without increasing timeouts; updates for genuinely unknown sessions still receive diagnostics.
 
 - Batch synchronized terminal frames into one output write, reducing fragmented row-by-row delivery during large workspace transitions. Preserve terminal size and encoding, pass non-frame output through, bound buffering, and release interrupted frames at shutdown.
