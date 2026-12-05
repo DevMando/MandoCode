@@ -70,11 +70,13 @@ class Program
 
         var toolUpdate = new ToolUpdateService();
         var hostBuilder = Host.CreateDefaultBuilder(args)
-            .UseRazorConsole<TerminalWorkspaceView>();
+            .UseRazorConsole<MandoCodeRoot>();
 
         hostBuilder.ConfigureServices(services =>
         {
             services.AddSingleton(toolUpdate);
+            services.AddSingleton(new StartupIntroState(!Console.IsInputRedirected && !Console.IsOutputRedirected
+                && !string.Equals(Environment.GetEnvironmentVariable("TERM"), "dumb", StringComparison.OrdinalIgnoreCase)));
             // The widget canvas owns visible output; legacy output joins the transcript.
             services.Configure<ConsoleAppOptions>(options =>
             {
@@ -287,6 +289,7 @@ class Program
         });
 
         // Retain rich markdown/tool renderables inside the widget conversation.
+        services.AddSingleton<AnimationFrameStore>();
         services.AddScoped<TuiSession>();
         services.AddScoped<AgentIdentity>();
         services.AddSingleton<AgentWorkspace>();
@@ -295,6 +298,7 @@ class Program
         services.AddSingleton<OllamaConnectionRecovery>();
         services.Insert(0, ServiceDescriptor.Singleton<ITranslationMiddleware, WorkspaceVisibilityTranslator>());
         services.Insert(1, ServiceDescriptor.Singleton<ITranslationMiddleware>(provider => new TranscriptEntryTranslator(new TuiSession(), provider.GetRequiredService<AgentWorkspace>(), provider.GetRequiredService<WorkspaceRegistry>())));
+        services.Insert(2, ServiceDescriptor.Singleton<ITranslationMiddleware, AnimationFrameTranslator>());
 
         // Register AnsiPassthrough translator for VDOM integration
         services.AddSingleton<ITranslationMiddleware, AnsiPassthroughTranslator>();
