@@ -37,7 +37,14 @@
         {
             <Markup Content="👁️ Vision supported" Foreground="@PaneColors.For(Pane, Color.Grey)" />
         }
-        <HelpDisplay />
+        @if (Pane is null || Pane.Id == 1)
+        {
+            <HelpDisplay />
+        }
+        else
+        {
+            <Markup Content="/help · View all commands" Foreground="@PaneColors.For(Pane, Color.DeepSkyBlue1)" />
+        }
         @if (!string.IsNullOrEmpty(UpdateNotice))
         {
             <Rows>
