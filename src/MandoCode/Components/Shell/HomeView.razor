@@ -13,7 +13,7 @@
 <Rows>
     @if (!ConnectionChecked)
     {
-        <Markup Content="🔄 Connecting to Ollama..." />
+        <Markup Content="Connecting to Ollama…" Foreground="@PaneColors.For(Pane, Color.DeepSkyBlue1)" />
     }
     else if (!IsConnected)
     {
@@ -26,18 +26,27 @@
     {
         <Markup Content="@($"⏳ {OnboardingStatus}")" Foreground="@PaneColors.For(Pane, Color.DeepSkyBlue1)" />
     }
+    else if (!string.IsNullOrEmpty(StartupStage))
+    {
+        <Markup Content="@StartupStage" Foreground="@PaneColors.For(Pane, Color.DeepSkyBlue1)" />
+    }
     else if (!string.IsNullOrEmpty(ModelWarning))
     {
         <Markup Content="@ModelWarning" Foreground="@PaneColors.For(Pane, Color.Yellow)" />
     }
+    else if (!InputReady)
+    {
+        <Markup Content="Preparing prompt…" Foreground="@PaneColors.For(Pane, Color.DeepSkyBlue1)" />
+    }
     else
     {
-        <Markup Content="✅ MandoCode is ready!" />
+        <Markup Content="Ready" Foreground="@PaneColors.For(Pane, Color.Green)" />
         @if (SupportsVision)
         {
             <Markup Content="👁️ Vision supported" Foreground="@PaneColors.For(Pane, Color.Grey)" />
         }
-        <HelpDisplay />
+        <Markup Content="/model · Choose model   /help · All commands" Foreground="@PaneColors.For(Pane, Color.Grey)" />
+        <Markup Content="@@ · Files and agents   / · Commands" Foreground="@PaneColors.For(Pane, Color.Grey)" />
         @if (!string.IsNullOrEmpty(UpdateNotice))
         {
             <Rows>
@@ -56,6 +65,8 @@
     [Parameter] public string OllamaEndpoint { get; set; } = "";
     [Parameter] public bool ConnectionChecked { get; set; }
     [Parameter] public bool IsConnected { get; set; }
+    [Parameter] public bool InputReady { get; set; }
+    [Parameter] public string StartupStage { get; set; } = "";
     [Parameter] public string OnboardingStatus { get; set; } = "";
     [Parameter] public string? ModelWarning { get; set; }
 
