@@ -27,6 +27,9 @@
 
     }
 
+    private static string ResolveVersionLabel()
+        => MandoCode.Services.VersionLabel.ForAssembly(typeof(Program).Assembly);
+
     // ════════════════════════════════════════════
     //  Gradient MANDOCODE figlet text
     // ════════════════════════════════════════════
@@ -45,7 +48,7 @@
     private IReadOnlyList<string> Artwork => _figletLines.Concat(new[]
     {
         @" ░▒▓░░▒▓▒░░▒▓░░▒▓▒░░▒▓░░▒▓▒░░▒▓░░▒▓▒░░▒▓░░▒▓▒░░▒▓░░▒▓▒░░▒▓░░▒▓▒░░▒▓░▒▓▒░░▒▓░░▒▓▒",
-        @" ▓░▒▓░░░▒▓░▒░░▓▒░░░▒▓░░▒░▓░░▒▓░░▒░▓░░▒▓░░▒░▓░░▒▓░░▒░▓░░▒▓░░▒░▓░░▒▓░▒▓░░▒▓"
+        @" ▓░▒▓░░░▒▓░▒░░▓▒░░░▒▓░░▒░▓░░▒▓░░▒░▓░░▒▓░░▒░▓░░▒▓░░▒░▓░░▒▓░░▒░▓░░▒▓░▒▓░░▒▓" + ResolveVersionLabel()
     }).ToArray();
 
     private static void PlayMatrixGlitch()
