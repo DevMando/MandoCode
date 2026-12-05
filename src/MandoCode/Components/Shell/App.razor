@@ -66,7 +66,10 @@
 }
 </SessionPicker>
 <Header>
-<Banner />
+@if (Pane is null || Pane.Id == 1)
+{
+    <Banner />
+}
 
 @* Keep the banner visible, but hide startup details while setup owns the screen.
    HomeView keeps that visibility rule together instead of repeating it for each detail. *@
