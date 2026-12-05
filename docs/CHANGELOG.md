@@ -30,6 +30,9 @@ All notable changes to MandoCode will be documented in this file.
 
 ### Changed
 
+- Keep the full welcome artwork for the first agent when space allows; use a compact MandoCode greeting in split panes, narrow panes, and additional agents. Remove the version label from the startup artwork.
+- Replace the repeated startup command table with short `/model`, `/help`, file/agent mention, and command-picker hints. The full command reference remains available through `/help`.
+- Show native startup progress while connecting, checking the model, and starting configured integrations. Show Ready only once the interactive input loop is available, and retain connection recovery and model warnings.
 - Show ACP tool calls as persistent, expandable activity rows with status updates in place, concise summaries, and bounded command/output details. Attach completed diffs to their call and show terminal-output limitations only inside the details. Preserve permission denial and mark unfinished calls honestly when a turn ends or is interrupted. Native tool groups retain their existing behavior.
 - Present successful ACP connections in a compact card with the agent's display name, selected model, current mode and its advertised description, session origin, and commands to change mode or return to the native conversation.
 - Simplify ACP pane headers to the agent's human-readable title, selected model when advertised, and an ACP indicator. Keep adapter versions in diagnostics, and leave the project folder and approval mode out of the header to match native pane presentation.
