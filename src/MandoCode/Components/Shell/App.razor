@@ -67,8 +67,6 @@
               OllamaEndpoint="@Config.OllamaEndpoint"
               ConnectionChecked="@_connectionChecked"
               IsConnected="@_isConnected"
-              InputReady="@_startupReady"
-              StartupStage="@_startupStage"
               OnboardingStatus="@_onboardingStatus"
               ModelWarning="@_modelWarning"
               UpdateNotice="@_updateNotice"
@@ -540,8 +538,6 @@
 
     private async Task InitializeConnectionAsync()
     {
-        _startupReady = false;
-        _startupStage = "";
         // Probe with auto-heal — silently fixes a trailing slash on the configured URL
         // (the most common config-time foot-gun) before any wizard or warning fires.
         var probe = await OllamaSetupHelper.ProbeAsync(Config.OllamaEndpoint);
@@ -582,17 +578,9 @@
 
         if (_isConnected)
         {
-            _startupStage = "Checking model…";
-            await InvokeAsync(StateHasChanged);
             await ValidateCurrentModelAsync();
-            if (Config.EnableMcp && Config.McpServers.Count > 0)
-            {
-                _startupStage = "Starting integrations…";
-                await InvokeAsync(StateHasChanged);
-            }
             await InitializeMcpAsync();
         }
-        _startupStage = "";
 
         // Re-render so the VDOM updates from /learn content to the ready state
         await InvokeAsync(StateHasChanged);
@@ -1915,7 +1903,6 @@
         await InvokeAsync(() =>
         {
             _inputTcs = inputCompletion;
-            _startupReady = true;
             _promptInitialValue = "";
             _showPrompt = true;
             _isProcessing = false;

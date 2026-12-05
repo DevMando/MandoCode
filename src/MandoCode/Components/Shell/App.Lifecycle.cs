@@ -200,8 +200,6 @@ public partial class App
     }
 
     private bool _startupComplete;
-    private bool _startupReady;
-    private string _startupStage = "";
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
