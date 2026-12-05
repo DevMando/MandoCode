@@ -8,6 +8,8 @@ All notable changes to MandoCode will be documented in this file.
 
 **Highlights**
 
+- Start each interactive launch with a skippable hyperspace animation that resolves into the MandoCode logo.
+
 - Choose an earlier ACP conversation with `--resume`, or continue a specific session id, and restore its recent messages and completed activity when the adapter supports history loading.
 
 - Run ACP builds, tests, and scripts through MandoCode-managed terminals, with live output and lifecycle cleanup via ACP v1 or the built-in MCP bridge.
@@ -26,6 +28,8 @@ All notable changes to MandoCode will be documented in this file.
 - Clear the clipboard attachment message reliably after sending a prompt.
 
 ### Added
+
+- Add a contained RazorConsole hyperspace startup intro that plays once per application launch, animates for about five seconds, holds the finished logo without a version label for two more seconds, and skips on any key. Render frames through the existing widget pipeline without terminal-control writes or transcript entries, stop updates on disposal, and share the banner artwork with the normal startup screen. Redirected or minimal-terminal launches skip the intro; diagnostic/configuration and ACP bridge entry points remain outside the interactive startup flow.
 
 - Add a folder-scoped ACP session picker before switching agents, with direct session IDs and `--new-panel` support. Show choices in a dedicated panel with readable titles, local update times, keyboard paging, and clear continue/cancel controls at the lower right. Hide workspace/agent chrome while the picker is open and restore it without remounting the conversation; keep full IDs in the plain session list. Keep the current pane on cancellation, follow bounded session-list pagination, and fall back to the last remembered session for agents without listing support. Prefer history loading over resume, restore bounded messages, completed tool calls and plans, suppress replay-time permission prompts, and queue new input until loading finishes.
 
@@ -85,6 +89,8 @@ All notable changes to MandoCode will be documented in this file.
 - Refresh the prompt after submission so the clipboard attachment message clears reliably.
 
 ### Test coverage
+
+- Add hyperspace startup regressions covering once-per-host startup, automatic completion, keypress skip, frame cleanup on disposal, clipped frames in small bounds, a shared final logo, and production rendering before any agent pane exists. Verify the finished animation has no version label at regular and compact sizes. The full .NET 10 Release suite passes 2,088 tests with one existing symlink test skipped.
 
 - The ACP session picker/history update passed 2,069 tests with one existing skip on .NET 10 Release. Coverage includes read-only discovery against the mock adapter, folder filtering and duplicate IDs, picker cancellation for current/new panes, direct IDs without local persistence, history-load preference and resume-only fallback, bounded text/tool/plan replay, repeated pagination cursors, suppression of replay permissions, reused tool IDs across turns, queued input delivered once after history, local date conversion, panel placement, hidden IDs, and keyboard selection/paging at narrow sizes. A further 71 focused workspace and layout checks passed after the fullscreen refinement, including real terminal footer placement and chrome restoration without disposing the conversation.
 
