@@ -1,0 +1,17 @@
+@namespace MandoCode.Components
+@inject StartupIntroState Intro
+
+@if (_showIntro)
+{
+    <HyperspaceAnimation OnComplete="FinishIntro" />
+}
+else
+{
+    <TerminalWorkspaceView />
+}
+
+@code {
+    private bool _showIntro;
+    protected override void OnInitialized() => _showIntro = Intro.TryBegin();
+    private void FinishIntro() => _showIntro = false;
+}

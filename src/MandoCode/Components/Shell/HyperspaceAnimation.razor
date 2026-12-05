@@ -1,0 +1,85 @@
+@namespace MandoCode.Components
+@using System.Diagnostics
+@using Microsoft.AspNetCore.Components.Web
+@inject RazorConsole.Core.Rendering.ITerminalViewport Viewport
+@inject AnimationFrameStore Frames
+@inject RazorConsole.Core.Focus.FocusManager Focus
+@implements IDisposable
+
+<div @key="_focusKey" data-focus-key="@_focusKey" data-focusable="true" data-input-managed="true" data-manage-tab="true" @onkeydown="Skip">
+    <Box Width="@FrameWidth" Height="@FrameHeight">
+        <div data-canvas="true" data-animation-frame="@_frameId" />
+    </Box>
+</div>
+
+@code {
+    [Parameter] public int? Width { get; set; }
+    [Parameter] public int? Height { get; set; }
+    [Parameter] public TimeSpan Duration { get; set; } = TimeSpan.FromSeconds(7);
+    [Parameter] public EventCallback OnComplete { get; set; }
+    private readonly HyperspaceScene _scene = new();
+    private readonly CancellationTokenSource _lifetime = new();
+    private readonly string _focusKey = "startup-intro-" + Guid.NewGuid().ToString("N");
+    private readonly Stopwatch _clock = new();
+    private AsciiAnimationFrame? _frame;
+    private string _frameId = "";
+    private long _frameNumber;
+    private bool _disposed;
+    private int _finished;
+    private int FrameWidth => Math.Clamp(Width ?? Viewport.Width, 1, 500);
+    private int FrameHeight => Math.Clamp(Height ?? Viewport.Height, 1, 200);
+    private void UpdateFrame()
+    {
+        _frame = _scene.Frame(FrameWidth, FrameHeight, _clock.Elapsed.TotalSeconds);
+        if (_frameId.Length > 0) Frames.Remove(_frameId);
+        _frameId = _focusKey + "-" + (++_frameNumber).ToString(System.Globalization.CultureInfo.InvariantCulture);
+        // A fresh id invalidates the widget's cached renderable for each frame.
+        Frames.Set(_frameId, _frame);
+    }
+    protected override void OnParametersSet() => UpdateFrame();
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_disposed || Volatile.Read(ref _finished) != 0) return;
+        if (!Focus.IsFocused(_focusKey)) await Focus.FocusDeferredAsync(_focusKey);
+        if (_disposed || Volatile.Read(ref _finished) != 0) return;
+        if (firstRender)
+        {
+            _clock.Start();
+            _ = AnimateAsync(_lifetime.Token);
+        }
+    }
+    private Task Skip(KeyboardEventArgs _) => CompleteAsync();
+    private async Task CompleteAsync()
+    {
+        if (_disposed || Interlocked.Exchange(ref _finished, 1) != 0) return;
+        _lifetime.Cancel();
+        await OnComplete.InvokeAsync();
+    }
+    private async Task AnimateAsync(CancellationToken token)
+    {
+        using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(33));
+        try
+        {
+            while (await timer.WaitForNextTickAsync(token))
+            {
+                await InvokeAsync(async () =>
+                {
+                    if (_disposed || Volatile.Read(ref _finished) != 0) return;
+                    UpdateFrame();
+                    StateHasChanged();
+                    if (_clock.Elapsed >= Duration) await CompleteAsync();
+                });
+                if (Volatile.Read(ref _finished) != 0) return;
+            }
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+    }
+    public void Dispose()
+    {
+        if (_disposed) return;
+        _disposed = true;
+        _lifetime.Cancel();
+        _lifetime.Dispose();
+        Frames.Remove(_frameId);
+    }
+}
