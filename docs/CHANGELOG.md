@@ -65,6 +65,7 @@ All notable changes to MandoCode will be documented in this file.
 
 - **The next release requires .NET 10.** Remove the .NET 8 CLI and ACP library builds, test target, and CI jobs following Microsoft's November 10, 2026 end of support. The NuGet tool package now includes only `net10.0` assets. Install the .NET 10 SDK before updating; previously published versions are unchanged. Update development, test, and release guidance to match.
 
+- Show the startup logo, version, and full command table only in the first agent pane. Additional agent panes retain the startup status and show a single `/help` hint. Display vision support with 😎 and place "MandoCode is ready!" last, immediately after the vision status when supported.
 - Show ACP tool calls as persistent, expandable activity rows with status updates in place, concise summaries, and bounded command/output details. Attach completed diffs to their call and show terminal-output limitations only inside the details. Preserve permission denial and mark unfinished calls honestly when a turn ends or is interrupted. Native tool groups retain their existing behavior.
 - Present successful ACP connections in a compact card with the agent's display name, selected model, current mode and its advertised description, session origin, and commands to change mode or return to the native conversation.
 - Simplify ACP pane headers to the agent's human-readable title, selected model when advertised, and an ACP indicator. Keep adapter versions in diagnostics, and leave the project folder and approval mode out of the header to match native pane presentation.
@@ -74,6 +75,7 @@ All notable changes to MandoCode will be documented in this file.
 
 ### Fixed
 
+- Keep ACP/MCP pipe acceptance and authentication independent of the creating synchronization context so a busy UI or test context cannot stall the handshake. Allow a bounded 30-second authentication window and report the failing proxy stage and exception type without exposing credentials or pipe names.
 - Retain ACP session updates that arrive before session creation or resume has finished registering the session ID. This prevents intermittent missing advertised commands at startup without increasing timeouts; updates for genuinely unknown sessions still receive diagnostics.
 
 - Batch synchronized terminal frames into one output write, reducing fragmented row-by-row delivery during large workspace transitions. Preserve terminal size and encoding, pass non-frame output through, bound buffering, and release interrupted frames at shutdown.

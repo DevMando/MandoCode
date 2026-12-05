@@ -12,6 +12,122 @@ namespace MandoCode.Tests.Acp;
 [Collection("TUI console routing")]
 public class AcpMcpBridgeTests
 {
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task RealProxyAllowsDelayedAuthenticationAndReportsClosedHandshakeWithoutSecrets(bool acknowledge)
+    {
+        await using var services = AcpTestHost.Services();
+        var pane = services.GetRequiredService<AgentWorkspace>().Add(acpAgent: "codex");
+        await using var bridge = new AcpMcpBridge(pane, services.GetRequiredService<CliDelegations>(), new SnapshotStore(null));
+        var name = "mandocode-acp-" + Guid.NewGuid().ToString("N");
+        await using var pipe = new NamedPipeServerStream(name, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous);
+        var start = new System.Diagnostics.ProcessStartInfo(bridge.Descriptor.Command)
+        {
+            UseShellExecute = false, CreateNoWindow = true,
+            RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true
+        };
+        foreach (var arg in bridge.Descriptor.Args) start.ArgumentList.Add(arg);
+        foreach (var env in bridge.Descriptor.Env) start.Environment[env.Name] = env.Value;
+        start.Environment[AcpMcpBridge.PipeVariable] = name;
+        using var process = System.Diagnostics.Process.Start(start)!;
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(25));
+        var errors = process.StandardError.ReadToEndAsync(timeout.Token);
+        var output = process.StandardOutput.ReadToEndAsync(timeout.Token);
+        try
+        {
+            await pipe.WaitForConnectionAsync(timeout.Token);
+            await pipe.ReadExactlyAsync(new byte[64], timeout.Token);
+            if (acknowledge)
+            {
+                // Exceed the previous five-second handshake deadline with a real helper process.
+                await Task.Delay(TimeSpan.FromSeconds(6), timeout.Token);
+                await pipe.WriteAsync(new byte[] { 1 }, timeout.Token);
+                await pipe.FlushAsync(timeout.Token);
+            }
+            await pipe.DisposeAsync();
+            await process.WaitForExitAsync(timeout.Token);
+            var stderr = await errors;
+            Assert.Empty(await output); // Protocol stdout stays clean.
+            Assert.Equal(acknowledge ? 0 : 1, process.ExitCode);
+            if (acknowledge) Assert.Empty(stderr);
+            else
+            {
+                Assert.Contains("authenticating with the host", stderr);
+                Assert.Contains("EndOfStreamException", stderr);
+                Assert.DoesNotContain(name, stderr);
+                Assert.DoesNotContain(start.Environment[AcpMcpBridge.TokenVariable]!, stderr);
+            }
+        }
+        finally
+        {
+            if (!process.HasExited)
+            {
+                process.Kill(entireProcessTree: true);
+                await process.WaitForExitAsync();
+            }
+        }
+    }
+
+    [Fact]
+    public async Task PipeHandshakeDoesNotWaitForTheCreatingSynchronizationContext()
+    {
+        await using var services = AcpTestHost.Services();
+        var pane = services.GetRequiredService<AgentWorkspace>().Add(acpAgent: "codex");
+        var context = new PausedContext();
+        var previous = SynchronizationContext.Current;
+        AcpMcpBridge bridge;
+        try
+        {
+            SynchronizationContext.SetSynchronizationContext(context);
+            bridge = new AcpMcpBridge(pane, services.GetRequiredService<CliDelegations>(), new SnapshotStore(null));
+        }
+        finally { SynchronizationContext.SetSynchronizationContext(previous); }
+        try
+        {
+            var env = bridge.Descriptor.Env.ToDictionary(e => e.Name, e => e.Value);
+            await using var pipe = new NamedPipeClientStream(".", env["MANDOCODE_ACP_MCP_PIPE"], PipeDirection.InOut, PipeOptions.Asynchronous);
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+            await pipe.ConnectAsync(timeout.Token);
+            await pipe.WriteAsync(Encoding.ASCII.GetBytes(env["MANDOCODE_ACP_MCP_TOKEN"]), timeout.Token);
+            var ack = new byte[1];
+            await pipe.ReadExactlyAsync(ack, timeout.Token);
+            Assert.Equal(1, ack[0]);
+        }
+        finally
+        {
+            context.Release();
+            await bridge.DisposeAsync();
+        }
+    }
+
+    private sealed class PausedContext : SynchronizationContext
+    {
+        private readonly object _gate = new();
+        private readonly Queue<(SendOrPostCallback Callback, object? State)> _pending = new();
+        private bool _released;
+        public override void Post(SendOrPostCallback callback, object? state)
+        {
+            lock (_gate)
+            {
+                if (!_released) { _pending.Enqueue((callback, state)); return; }
+            }
+            ThreadPool.QueueUserWorkItem(_ => callback(state));
+        }
+        public void Release()
+        {
+            lock (_gate)
+            {
+                _released = true;
+                while (_pending.TryDequeue(out var item))
+                {
+                    var queued = item;
+                    ThreadPool.QueueUserWorkItem(_ => queued.Callback(queued.State));
+                }
+            }
+        }
+    }
+
     private static StdioClientTransport Transport(AcpMcpBridge bridge) => new(new StdioClientTransportOptions
     {
         Name = "bridge-test", Command = bridge.Descriptor.Command, Arguments = bridge.Descriptor.Args.ToArray(),
