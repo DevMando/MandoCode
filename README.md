@@ -1090,7 +1090,7 @@ MandoCode is better because of the people who contribute to it. Thank you!
 
 - **[@TeseySTD](https://github.com/TeseySTD)**: built the original Agent Client Protocol (ACP) client ([#140](https://github.com/DevMando/MandoCode/pull/140)), the foundation for running Claude Code, Codex, and other external agents inside MandoCode.
 
-Want to join them? Issues and pull requests are welcome.
+Want to join them? Read the [contribution guide](CONTRIBUTING.md) for setup, branch and PR conventions, testing expectations, and ways to help. Issues and pull requests are welcome.
 
 ## Support MandoCode
 
