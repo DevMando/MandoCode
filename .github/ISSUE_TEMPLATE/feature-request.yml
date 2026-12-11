@@ -1,0 +1,40 @@
+name: Feature request
+description: Discuss a new feature or improvement before implementation.
+title: "Feature: "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for sharing an idea! For new features and larger changes, agree on the approach with the maintainer before starting substantial implementation.
+        For the WinUI app, open the request at https://github.com/DevMando/MandoCode.Desktop/issues.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem would this solve?
+      description: Describe the user need or current workflow that could be improved.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed behavior
+      description: Explain how you would expect this to work in MandoCode. Include UI, command, native/ACP, or platform considerations if relevant.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+      description: Include workarounds or other approaches you considered.
+  - type: textarea
+    id: contribution
+    attributes:
+      label: Would you like to help with this?
+      description: Optional. Let us know if you want to contribute implementation, testing, documentation, or design feedback. Requests are welcome either way.
+  - type: checkboxes
+    id: existing-requests
+    attributes:
+      label: Before submitting
+      options:
+        - label: I searched existing issues and pull requests for a similar request.
+          required: true
