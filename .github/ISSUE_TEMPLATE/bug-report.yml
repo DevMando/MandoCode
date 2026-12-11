@@ -1,0 +1,58 @@
+name: Bug report
+description: Report a reproducible problem in MandoCode CLI.
+title: "Bug: "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for helping improve MandoCode! Search existing issues first and remove secrets or private code from anything you share.
+        For the WinUI app, report issues at https://github.com/DevMando/MandoCode.Desktop/issues.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What happened?
+      description: Describe the problem and how it affects your work.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Steps to reproduce
+      description: Include the commands or interactions needed to reproduce the issue.
+      placeholder: |
+        1. Launch MandoCode in a project.
+        2. ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+      description: What should have happened instead?
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: Include MandoCode version, OS, terminal, .NET version, and the Ollama model or ACP agent/adapter version if relevant.
+      placeholder: |
+        MandoCode version:
+        OS:
+        Terminal:
+        .NET version:
+        Native model or ACP agent/adapter:
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Logs, screenshots, or a minimal reproduction
+      description: Remove API keys, tokens, private paths, and sensitive project content before sharing.
+  - type: checkboxes
+    id: existing-issues
+    attributes:
+      label: Before submitting
+      options:
+        - label: I searched existing issues and pull requests for the same problem.
+          required: true
