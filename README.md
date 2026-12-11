@@ -3,14 +3,14 @@
 </p>
 
 <p align="center">
-  <strong>Your AI coding assistant — run locally or in the cloud with Ollama.</strong>
+  <strong>Local models. External coding agents. One collaborative terminal workspace.</strong>
 </p>
 
 <p align="center">
   <a href="https://www.nuget.org/packages/MandoCode"><img src="https://img.shields.io/nuget/v/MandoCode?logo=nuget&color=blue" alt="NuGet"></a>
   <img src="https://img.shields.io/badge/License-MIT-green.svg" alt="License: MIT">
   <img src="https://img.shields.io/badge/.NET-10.0-blueviolet?logo=dotnet" alt=".NET 10.0">
-  <a href="https://github.com/RazorConsole/RazorConsole"><img src="https://img.shields.io/badge/RazorConsole-0.6.0-8A63D2" alt="Built with RazorConsole 0.6.0"></a>
+  <a href="https://github.com/RazorConsole/RazorConsole"><img src="https://img.shields.io/badge/RazorConsole-0.7.0-8A63D2" alt="Built with RazorConsole 0.7.0"></a>
   <img src="https://img.shields.io/badge/Ollama-Local%20LLM-black?logo=ollama" alt="Ollama">
   <img src="https://img.shields.io/badge/Platform-Windows%20%7C%20Linux-lightgrey" alt="Platform">
   <a href="https://buymeacoffee.com/devmando"><img src="https://img.shields.io/badge/Buy_Me_a_Coffee-Support-FFDD00?logo=buymeacoffee&logoColor=black" alt="Support MandoCode on Buy Me a Coffee"></a>
@@ -22,70 +22,106 @@
   <a href="https://www.youtube.com/watch?v=gx_Fn1kzNQA"><strong>▶ Watch the full demo with music on YouTube</strong></a>
 </p>
 
-MandoCode is an AI coding assistant built on [RazorConsole](https://github.com/RazorConsole/RazorConsole), powered by [Microsoft Agent Framework](https://github.com/microsoft/agent-framework) and [Ollama](https://ollama.ai). RazorConsole makes the entire terminal UI possible — Razor components, a virtual DOM, and Spectre.Console rendering all running in the console.
+**MandoCode is an open-source terminal workspace for AI-assisted development.** Run native Ollama agents and external coding agents such as Claude Code and Codex side by side. Give tasks their own conversations, organize projects into workspaces, and let agents exchange findings without leaving your terminal.
 
-Run locally or connect to Ollama cloud — no API keys required for anything, including web search (an optional free [Tavily](https://www.tavily.com/) key upgrades search reliability). It gives you Claude-Code-style project awareness — reading, writing, searching, planning, and web browsing across your entire codebase — without ever leaving your terminal. It understands **any file type**: C#, JavaScript, TypeScript, Python, CSS, HTML, JSON, config files, and more.
+- **Work in parallel:** up to four agents per workspace, with independent conversations, models, and project directories.
+- **Bring your preferred agent:** use local or cloud models through Ollama, or connect external agents through the Agent Client Protocol (ACP).
+- **Keep useful context:** save snapshots, import them into another agent, and optionally carry a recap when switching between native and ACP sessions.
+- **Collaborate:** ask another open agent a question, delegate a task, and follow its progress while you keep working.
 
-> **Prefer a native app?** **[MandoCode Desktop](https://github.com/DevMando/MandoCode.Desktop)** is now
-> available — the exact same engine (Ollama + Microsoft Agent Framework, same brains) with a native Windows
-> interface instead of the terminal: a real integrated shell, a
-> git-aware file explorer, and 16 built-in themes. Same CLI underneath; WinUI 3 on top.
+Native agents use [Microsoft Agent Framework](https://github.com/microsoft/agent-framework) and [Ollama](https://ollama.com). External agents keep their own runtime, authentication, and tools; MandoCode provides the interface and connects them to shared workflows through its built-in MCP bridge. The terminal UI is built with [RazorConsole](https://github.com/RazorConsole/RazorConsole).
+
+> **Prefer a native Windows app?** [MandoCode Desktop](https://github.com/DevMando/MandoCode.Desktop) brings the shared MandoCode engine to a WinUI 3 interface with an integrated shell, Git-aware file explorer, and themes. See its README for the features available in the Desktop release.
+
+[Get started](#install) · [Connect Claude Code or Codex](#connect-claude-code-or-codex) · [Feature demos](#what-makes-mandocode-different) · [Commands](#commands) · [Configuration](#configuration-reference) · [Changelog](docs/CHANGELOG.md)
 
 ---
 
-## Built for the developer workflow
+## New in v0.17.0
 
-MandoCode organizes your work around **agents and workspaces**. Each agent has its own model, conversation, settings, and context. Switch between local and cloud Ollama models on the fly, and let agents talk to one another through `@` mentions, questions, and delegated tasks.
+Released on MandoCode's first anniversary! This release adds external ACP agents, collaboration between native and external agents, shared skills and context snapshots, managed terminal output, smoother workspace switching, and a skippable hyperspace startup animation.
 
-Save an agent's context as a summary, carry it into another agent, or import multiple snapshots to bring related findings together. Reopen previous agents through history when you are ready to return to their work.
+**Special thanks to [@TeseySTD](https://github.com/TeseySTD)** for contributing the original ACP client in [#140](https://github.com/DevMando/MandoCode/pull/140), the foundation of MandoCode's external-agent support.
 
-Named workspaces hold **up to four independent agents each**. Keyboard shortcuts keep agent navigation, file browsing, project directories, context snapshots, MCP servers, and Skills within reach while other agents continue working.
-
-## New in v0.17.0: external agents over ACP
-
-> **Requires .NET 10.** Install the [.NET 10 SDK](https://dotnet.microsoft.com/en-us/download/dotnet/10.0) before updating. See [Prerequisites](#prerequisites).
-
-Released on MandoCode's first anniversary. MandoCode is now an **Agent Client Protocol (ACP) client**: run Claude Code (through an ACP adapter) and Codex in MandoCode panes next to your local Ollama agents. They can mention each other, delegate tasks, share Skills, and carry context snapshots across agent types. ACP panes also support session history with `--resume`, host-managed terminals, and pasted images. See the [v0.17.0 release notes](docs/CHANGELOG.md#0170---2026-12-10).
-
-The ACP client was contributed by [@TeseySTD](https://github.com/TeseySTD). Thank you! 🙏
-
-### v0.16: a new way to work in the terminal
-
-Built on **RazorConsole**, v0.16 brought multiple workspaces, up to four independent agents per workspace, agent collaboration, portable context snapshots, and saved-agent history into one terminal interface. Explore your files, manage MCP servers and Skills, and keep working while other agents handle their tasks.
-
-The conversation scrolls above a persistent multiline prompt, with searchable pickers and collapsible tool output. See the feature demos below or read the [changelog](docs/CHANGELOG.md) for the full release details.
+Read the [release notes](https://github.com/DevMando/MandoCode/releases/tag/v0.17.0) or the [full changelog](docs/CHANGELOG.md) for details.
 
 ---
 
 ## Prerequisites
 
-- **.NET 10 SDK**: [dotnet.microsoft.com/download/dotnet/10.0](https://dotnet.microsoft.com/en-us/download/dotnet/10.0) *(the SDK includes the runtime, so install only the SDK)*
-- **Ollama**: [ollama.com/download](https://ollama.com/download) *(MandoCode walks you through setup on first run)*
+- **[.NET 10 SDK](https://dotnet.microsoft.com/en-us/download/dotnet/10.0)** to install and run the CLI.
+- **[Ollama](https://ollama.com/download)** for native agents. The setup wizard helps you connect, sign in for cloud models, and choose a model.
+- **An installed ACP adapter and the agent's own sign-in** for external agents. Node.js is needed for Node-based adapters; native adapter executables can also be registered.
 
-> **MandoCode 0.17.0 and later require .NET 10.** .NET 8 reached end of support on November 10, 2026,
-> and its fallback build has been removed. Install the .NET 10 SDK before updating.
-> Previously published versions are unchanged. Run `mandocode --doctor` to check your runtime.
+MandoCode v0.17.0 and later require .NET 10. Previously published versions are unchanged.
 
 ## Install
 
 ```bash
-dotnet tool install -g MandoCode
+dotnet tool install --global MandoCode
+cd /path/to/your/project
 mandocode
 ```
 
-First run launches a guided wizard: it detects Ollama, offers to start it, walks you through cloud sign-in if you'd like more powerful models, and auto-pulls a sensible default. You can re-run it any time with `/setup`.
+The first-run wizard currently guides you through Ollama setup: it detects the installation, offers to start it, helps with cloud sign-in, and pulls a starter model. Run `/setup` to revisit it. For external agents, follow [Connect Claude Code or Codex](#connect-claude-code-or-codex).
 
 Interactive launches open with a short hyperspace intro. Press any key to skip straight to your workspace.
 
+### Choose how you want to work
+
+| Workflow | What runs the agent | Where you configure it |
+|----------|--------------------|------------------------|
+| **Native Ollama** | MandoCode runs the tool loop through a local or cloud Ollama model | `/setup`, `/model`, and Agent Settings |
+| **External ACP agent** | Claude Code, Codex, or another compatible agent runs its own tool loop | Install and sign in with the external tool, register its adapter, then use `/acp-agent <name>` |
+
+Native Ollama agents can use local models without a model API key. Ollama cloud and external agents use their respective accounts, availability, and usage limits. In an ACP pane, the external agent manages the conversation and model interaction.
+
 ### Update
 
-Run `/update` inside MandoCode to check for the latest stable release. For global .NET tool installations, it asks before closing all workspaces, saves agent histories when persistence is enabled, and updates after the CLI exits. Finish work in other agents first. The terminal prints a log path with update progress, success, or failure; launch `mandocode` again after completion. The .NET SDK is required. Local tools and source builds should use their original installation method.
-
-You can also close MandoCode and update manually:
-
 ```bash
-dotnet tool update -g MandoCode
+dotnet tool update --global MandoCode
 ```
+
+Close MandoCode before updating manually. You can also run `/update` inside MandoCode: for global .NET tool installations, it asks before closing workspaces and updating after exit. Finish active work first; saved-agent histories are retained when persistence is enabled. Local tools and source builds should use their original installation method.
+
+Run `mandocode --doctor` to check the .NET runtime, Ollama connection, installed models, and cloud sign-in. For a configured ACP agent, use `/acp-agent test <name>` or `mandocode --acp-probe <name>`.
+
+## Connect Claude Code or Codex
+
+1. Install the external tool and sign in through its own authentication flow.
+2. In MandoCode, run `/acp-agent add claude` or `/acp-agent add codex` to see adapter setup and registration guidance. These commands show instructions; they do not install an adapter for you.
+3. Install a pinned adapter version, then register its real executable or Node entry point. For example, after installing the adapter:
+
+   ```text
+   /acp-agent add claude node "<absolute-path-to-installed-adapter>/dist/index.js"
+   ```
+
+4. Test the registered agent and open it in another pane:
+
+   ```text
+   /acp-agent test claude
+   /acp-agent claude --new-panel
+   ```
+
+Replace `claude` with `codex` or another registered name as appropriate. MandoCode asks you to review the launch command before trusting it. Authentication remains with the external tool.
+
+Once connected:
+
+| Command | Action |
+|---------|--------|
+| `/model` | Choose a model advertised by the connected agent |
+| `/acp-agent-mode` | Choose an advertised permission or behavior mode |
+| `/acp-agent <name> --resume` | Choose an earlier session when the adapter supports it |
+| `/clear` | Start a fresh ACP conversation without clearing the pane's preserved native conversation |
+| `/acp-agent stop` | Return to the native conversation, with an optional context recap |
+
+The `/agent-acp` and `/agent-acp-mode` spellings remain supported. Model choices, modes, images, agent-provided slash commands, and session history depend on the connected adapter. MandoCode relays permission prompts; the external agent enforces its own permissions.
+
+The built-in MCP bridge connects ACP agents to open-agent collaboration, snapshots, enabled skills, and managed terminals. Third-party MCP servers are configured through the external agent's own tooling. Native planning, saved native history, and integration-management commands remain native features; the command picker adapts to the active pane.
+
+<img src="docs/images/codex-acp-connection-card.png" alt="MandoCode ACP connection card showing the selected Codex model, permission mode, and session details" width="800">
+
+See [External agents (ACP)](#external-agents-acp) for registration, session handling, configuration options, and troubleshooting details.
 
 ## What Makes MandoCode Different
 
@@ -108,7 +144,7 @@ Use **Alt+N** to open an agent, **Alt+Left/Right** to switch agents, and **Alt+S
 
 Save the useful background from a conversation with **`/context-snap-create`**. Capture its decisions, discoveries, and next steps in a summary you can revisit without repeating the whole conversation.
 
-Open **`/context-snap-import` (Alt+C)** to search saved snapshots, preview a summary, and import it into another agent. Snapshots persist across restarts, making it easy to give a fresh agent a head start.
+Open **`/context-snap-import` (Alt+C)** to search saved snapshots, preview a summary, and import it into another agent. Snapshots persist across restarts and work in both native and ACP panes, giving a fresh agent a head start.
 
 <img src="docs/images/context-snapshots-demo.gif" alt="Browsing context snapshots and importing a saved conversation summary into another agent" width="400">
 
@@ -119,9 +155,9 @@ Open **`/context-snap-import` (Alt+C)** to search saved snapshots, preview a sum
 
 ### Return to Previous Work
 
-A closed agent does not have to mean a fresh start. Open **`/history` (Alt+H)** to find saved agents by name, project, model, or conversation text, and preview their conversations before bringing them back.
+A closed native agent does not have to mean a fresh start. Open **`/history` (Alt+H)** to find saved agents by name, project, model, or conversation text, and preview their conversations before bringing them back.
 
-Re-launch an agent with its name, model settings, transcript, and conversation context—whether you closed it moments ago or are returning to an earlier task.
+Restore a native agent with its name, model settings, transcript, and conversation context. For external agents, use `/acp-agent <name> --resume` when the adapter supports session continuation.
 
 <img src="docs/images/agent-history-demo.gif" alt="Browsing saved agent history and restoring a previous MandoCode conversation" width="400">
 
@@ -156,7 +192,7 @@ Use **Alt+D** to change this agent's project directory and **Alt+G** to review G
 
 ### Extend Your Assistant
 
-Connect external tools and teach your agents reusable workflows from the CLI. **`/mcp` (Alt+M)** opens the MCP manager to add or edit servers, test connections, inspect available tools, and enable or disable integrations.
+Connect external tools and teach native agents reusable workflows from the CLI. **`/mcp` (Alt+M)** opens the MCP manager to add or edit servers, test connections, inspect available tools, and enable or disable integrations.
 
 With **`/skills` (Alt+K)**, install skills from Git, ZIP files, or local folders—or write, generate, and refine your own instructions before saving them. Shared integrations stay available across agents while each agent keeps its own conversation and settings.
 
@@ -173,23 +209,25 @@ With **`/skills` (Alt+K)**, install skills from Git, ZIP files, or local folders
 
 ## Features at a Glance
 
+Native agents run MandoCode's tools and planning. ACP panes use the external agent's own capabilities, with shared MandoCode features supplied through the bridge.
+
 | | Feature | Description |
 |-|---------|-------------|
 | **Workspace** | Independent agents | Up to four agents per workspace, with separate models, conversations, settings, and approvals |
 | **Workspace** | Named workspaces | Organize projects and switch workspaces while background agents keep working |
-| **AI** | Agent collaboration | Tag agents with `@` to ask questions, request reviews, and hand off independent tasks |
-| **Agents** | External ACP agents | Run an Agent Client Protocol agent (for example Claude Code through an ACP adapter) in its own pane, with tool calls, diffs and permission prompts in the transcript. Opt-in; see [ACP setup](#external-agents-acp) |
+| **AI** | Agent collaboration | Exchange questions and tasks across native and ACP agents through `@` mentions and the built-in MCP bridge |
+| **Agents** | External ACP agents | Run Claude Code, Codex, or another compatible agent in a pane with streamed replies, tool activity, and permission prompts |
 | **Memory** | Context snapshots | Save a conversation summary and import it into another agent |
-| **Memory** | Agent history | Search, preview, and restore closed agents with their conversation context |
+| **Memory** | Agent history | Search and restore native agents; continue ACP sessions through the adapter when supported |
 | **Tools** | File Explorer and Git review | Browse files, attach references, change directories, and inspect project diffs |
-| **Tools** | Skills manager | Install, edit, generate, refine, and enable reusable skills |
+| **Tools** | Skills | Manage reusable skills in native panes; let ACP agents discover and read enabled skills through the bridge |
 | **Input** | Multiline drafts | Wrapped prompts, multiline paste, and cursor navigation before conversation scrolling |
 | **Input** | Vision attachments | Reference image files; paste clipboard images with Alt+V on Windows |
 | **Sharing** | HTML transcripts | Export formatted conversations, code, and complete tool output with `/transcript-save` |
 | **AI** | Project-aware assistant | Reads, writes, deletes, and searches your entire codebase |
 | **AI** | Web search & fetch | Web search and webpage reading — keyless via DuckDuckGo, or Tavily with a free API key |
-| **AI** | MCP server support | Connect to any Model Context Protocol server (stdio or remote HTTP) — Claude-Desktop-compatible config |
-| **AI** | Session resume | `--continue` / `-c` reloads your last conversation for the folder — full memory, tool calls included |
+| **AI** | Native MCP integrations and the ACP collaboration bridge | Connect to any Model Context Protocol server (stdio or remote HTTP) — Claude-Desktop-compatible config |
+| **AI** | Session resume | `--continue` / `-c` restores native context; `/acp-agent <name> --resume` continues a supported external session |
 | **AI** | Streaming responses | Streams responses to keep long generations alive — no false "stalled" cutoffs |
 | **AI** | Task planner | Use `/plan` to review and execute a structured plan |
 | **AI** | Fallback function parsing | Handles models that output tool calls as raw JSON |
@@ -217,13 +255,15 @@ With **`/skills` (Alt+K)**, install skills from Git, ZIP files, or local folders
 2. Press **Alt+N** to open another agent. Use **Alt+Left/Right** to move between them; each keeps its own conversation.
 3. In a prompt, type **`@`**, press **Tab**, and select another agent. Ask it to share its findings or review your changes.
 4. Run **`/context-snap-create`** in the agent with useful background. Switch to the receiving agent, run **`/context-snap-import`**, choose the summary, and send your next prompt with that context.
-5. Save a shareable conversation with **`/transcript-save`**. After closing an agent, use **`/history`** to preview and restore it later.
+5. Save a shareable conversation with **`/transcript-save`**. Use **`/history`** to restore a native agent later, or **`/acp-agent <name> --resume`** for a supported ACP session.
 
 Press **Alt+Shift+N** when you want another workspace for a different project or task. Use **`/keybindings`** for the full shortcut reference.
 
 ---
 
 ## Everyday keyboard shortcuts
+
+Some management shortcuts apply to native agents only. ACP panes show the commands supported by their active agent and bridge.
 
 | Shortcut | Action |
 |----------|--------|
@@ -262,7 +302,8 @@ Type `/` to see the autocomplete dropdown, or `!` to run a shell command.
 | `/agent-new` | Open an independent agent pane (Alt+N) |
 | `/agent-focus` | Switch agents; optional left/right (Alt+Left/Right) |
 | `/agent-close` | Close the current idle agent |
-| `/agent-acp <name>` | Switch this pane to an external ACP agent (such as Claude Code through an adapter); `--new-panel` opens it in a new pane. Also `stop`, `list`, `status`, `restart`, `add`, `test`, `remove`, `enable`, `disable` ([details](#external-agents-acp)) |
+| `/acp-agent <name>` | Switch to a registered external agent; use `--new-panel` for another pane or `--resume` to continue a session. Also `stop`, `list`, `sessions`, `status`, `restart`, `add`, `test`, `remove`, `enable`, `disable` ([details](#external-agents-acp)) |
+| `/acp-agent-mode` | Select a permission or behavior mode advertised by the connected ACP agent |
 | `/agent-rename <name>` | Rename this agent |
 | `/agent-settings` | Edit this agent's model, behavior, and integrations (Alt+S) |
 | `/agent-file-explorer` | Browse this agent's files and folders (Alt+E) |
@@ -284,8 +325,8 @@ Type `/` to see the autocomplete dropdown, or `!` to run a shell command.
 | `/copy` | Copy last AI response to clipboard |
 | `/copy-code` | Copy code blocks from last response |
 | `/transcript-save` | Save this agent conversation as standalone HTML; optional quoted file path |
-| `/clear` | Clear conversation history |
-| `/history` | Search and restore closed agents, including transcripts and conversation context (Alt+H) |
+| `/clear` | Clear native conversation history, or start a fresh conversation in the active ACP agent |
+| `/history` | Search and restore closed native agents, including transcripts and conversation context (Alt+H) |
 
 ### Project tools and integrations
 
@@ -309,7 +350,7 @@ Type `/` to see the autocomplete dropdown, or `!` to run a shell command.
 | `/keybindings` | Show keyboard shortcuts grouped by task |
 | `/update` | Check for a stable release and update after the CLI exits |
 | `/setup` | Guided wizard — reconnect to Ollama, install/sign in, or pick a different model |
-| `/model` | Quick switch — pick a different model (context window auto-sized for local tiers) |
+| `/model` | Select an Ollama model in a native pane, or an advertised model in an ACP pane |
 | `/config` | Adjust settings — guided wizard |
 | `/config set <key> <value>` | Set one setting inline without leaving the session (e.g. `/config set modelResponseTimeout 300`); no args lists all keys + current values |
 | `/retry` | Retry Ollama connection |
@@ -400,22 +441,28 @@ remembers what it read, said, and did, tools included. `/clear` deletes the save
 
 ## How It Works
 
-```
-  You type a prompt
-        |
-  MandoCode adds project context (@files, system prompt)
-        |
-  Microsoft Agent Framework sends to Ollama (local or cloud model)
-        |
-  AI responds with text + function calls
-        |
-  File operations go through diff approval
-  Web searches and fetches run directly
-        |
-  Rich markdown rendered in your terminal
+```text
+                         MandoCode workspace
+                                 |
+              +------------------+------------------+
+              |                                     |
+       Native agent pane                     External ACP pane
+              |                                     |
+    Microsoft Agent Framework                 ACP over stdio
+              |                                     |
+       Ollama local/cloud                   Claude Code / Codex / ...
+              |                                     |
+    MandoCode tools and approvals          Agent's own tools and permissions
+              |                                     |
+              +------- Shared MandoCode workflows --+
+                       Collaboration, snapshots,
+                       skills, managed terminals
+                       (ACP access via MCP bridge)
 ```
 
-The AI has sandboxed access to your project through a **FileSystemPlugin** (9 functions: list files, glob search, read, write, delete files/folders, text search, path resolution) and a **WebSearchPlugin** (web search via Tavily or DuckDuckGo, webpage fetching — works without any API key). All file operations are locked to your project root — path traversal is blocked.
+Native agents run MandoCode's file, search, planning, and integration tools. File tools validate paths against the project root, and configurable approvals cover edits and deletions. Shell commands run with your user permissions and can access resources beyond the project root.
+
+External agents run as separate processes and own their model interaction, tool execution, and native configuration. MandoCode renders their updates and permission requests, manages their sessions, and exposes shared workflows through a private, pane-specific MCP bridge. Available features depend on what the adapter advertises and which bridge options are enabled.
 
 ---
 
@@ -445,9 +492,9 @@ The **context window** is how much conversation + code the model can see at once
 
 Verify what a loaded model is actually using with `ollama ps` (look at the CONTEXT column). Run `/learn` inside MandoCode for a friendly explainer.
 
-### ⚠️ All models: check your response cap (the #2 gotcha)
+### Native Ollama models: check your response cap
 
-The context window's evil twin — and unlike the slider above, this one applies to **every model, cloud included**. If the model **announces work and then just stops** — *"I'll create the game…"* and the turn ends with no plan, no files, and no error — your `maxTokens` is too low. It caps a *single reply* (`NumPredict`), and reasoning models spend output tokens thinking **before** they emit a tool call, so a low cap cuts them off before they ever act.
+For native Ollama agents, this limit applies to **both local and cloud models**. If the model **announces work and then just stops** — *"I'll create the game…"* and the turn ends with no plan, no files, and no error — your `maxTokens` is too low. It caps a *single reply* (`NumPredict`), and reasoning models spend output tokens thinking **before** they emit a tool call, so a low cap cuts them off before they ever act.
 
 Fresh installs default to 32k and never notice it. But if your config predates v0.11, or you once lowered `maxTokens` thinking it was the context window (they're different knobs — this caps what the model *says*, the context window caps what it *sees*), check it:
 
@@ -469,9 +516,9 @@ dotnet run --project src/MandoCode/MandoCode.csproj -- /path/to/your/project
 
 ---
 
-## Recommended Models
+## Ollama Model Options
 
-Models with **tool/function calling** support work best with MandoCode. The first-run wizard offers exactly the models below — auto-pulls the cloud default, or lets you pick a local tier matched to your hardware.
+For native agents, models with **tool/function calling** support work best with MandoCode. The first-run wizard offers exactly the models below — auto-pulls the cloud default, or lets you pick a local tier matched to your hardware.
 
 **Cloud** (no GPU required — runs on Ollama's servers; sign in with `ollama signin`. Account limits and pricing apply):
 
@@ -988,16 +1035,22 @@ This simulation replaces the package update command, verifies the helper waits f
 
 ## Architecture
 
+```text
+src/
+  MandoCode/
+    Components/      Razor UI grouped by feature
+    Services/        Native AI, ACP sessions, MCP bridge, rendering, and input
+    Models/          Configuration, conversation state, and system prompts
+    Plugins/         Native file, web, planning, skills, and collaboration tools
+    Audio/           Bundled lofi and synthwave tracks
+    Program.cs       Entry point and dependency registration
+  MandoCode.Acp/     ACP v1 protocol types, stdio transport, and client
+
+docs/                Feature documentation, changelog, and demo assets
+tests/               Application, protocol, rendering, and integration checks
 ```
-src/MandoCode/
-  Components/        Razor UI grouped by feature (see Components/README.md)
-  Services/          Core logic (AI, markdown, syntax, tokens, music, diffs, input state machine)
-  Models/            Data models, config, system prompts, educational content
-  Plugins/           Tool classes bound as AIFunctions (FileSystem, WebSearch, Planning, Skills)
-  Audio/             Bundled lofi and synthwave MP3 tracks
-  docs/              Feature and architecture documentation
-  Program.cs         Entry point and DI registration
-```
+
+See the [component guide](src/MandoCode/Components/README.md), [pane architecture](docs/cli-agent-panes.md), and [testing guide](docs/testing.md) for development details.
 
 ### Dependencies
 
@@ -1006,12 +1059,12 @@ src/MandoCode/
 | [Microsoft.Agents.AI](https://github.com/microsoft/agent-framework) 1.19.0 | Agentic orchestration — tool calling, approval middleware |
 | [Microsoft.Extensions.AI](https://github.com/dotnet/extensions) 10.9.0 | Provider-agnostic chat/tool abstractions underneath Agent Framework |
 | [OllamaSharp](https://github.com/awaescher/OllamaSharp) 5.4.30 | Ollama model integration |
-| [ModelContextProtocol](https://github.com/modelcontextprotocol/csharp-sdk) 2.2.0 | MCP server support |
-| [RazorConsole.Core](https://github.com/RazorConsole/RazorConsole) 0.6.0 | Terminal UI with Razor components |
-| [Markdig](https://github.com/xoofx/markdig) 1.3.2 | Markdown parsing |
+| [ModelContextProtocol](https://github.com/modelcontextprotocol/csharp-sdk) 2.2.0 | Native MCP integrations and the ACP collaboration bridge |
+| [RazorConsole.Core](https://github.com/RazorConsole/RazorConsole) 0.7.0 | Terminal UI with Razor components |
+| [Markdig](https://github.com/xoofx/markdig) 1.5.1 | Markdown parsing |
 | [NAudio](https://github.com/naudio/NAudio) 2.2.1 | Audio playback |
 | [HtmlAgilityPack](https://html-agility-pack.net/) 1.12.4 | HTML parsing for web search |
-| [FileSystemGlobbing](https://www.nuget.org/packages/Microsoft.Extensions.FileSystemGlobbing) 10.0.11 | Glob pattern matching |
+| [FileSystemGlobbing](https://www.nuget.org/packages/Microsoft.Extensions.FileSystemGlobbing) 10.0.14 | Glob pattern matching |
 | [YamlDotNet](https://github.com/aaubry/YamlDotNet) 18.1.0 | Skill/config YAML parsing |
 
 ---
