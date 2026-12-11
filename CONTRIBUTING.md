@@ -2,8 +2,6 @@
 
 Thank you for helping build MandoCode! Bug reports, documentation, testing, accessibility improvements, and code contributions are all welcome. You do not need to arrive with a finished implementation to join the conversation.
 
-These guidelines follow the approach of [RazorConsole's contribution guide](https://github.com/RazorConsole/RazorConsole/blob/main/CONTRIBUTING.md), adapted to MandoCode's workflows and repository conventions.
-
 ## Before you start
 
 - Search existing issues and pull requests to avoid duplicate work.
