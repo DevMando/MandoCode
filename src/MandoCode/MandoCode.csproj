@@ -13,14 +13,14 @@
     <PackageId>MandoCode</PackageId>
 
     <!-- NuGet metadata -->
-    <Version>0.16.2</Version>
+    <Version>0.17.0</Version>
     <Authors>Armando Fernandez (DevMando)</Authors>
-    <Description>An AI coding assistant built for the developer workflow: independent agents, workspaces, portable context, and local or cloud models through Ollama.</Description>
+    <Description>An AI coding assistant built for the developer workflow: independent agents, workspaces, portable context, local or cloud models through Ollama, and external coding agents through ACP.</Description>
     <PackageProjectUrl>https://github.com/DevMando/MandoCode</PackageProjectUrl>
     <RepositoryUrl>https://github.com/DevMando/MandoCode</RepositoryUrl>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <PackageTags>ai;cli;coding-assistant;ollama;agent-framework;razorconsole;multi-agent;local-llm;dotnet10</PackageTags>
-    <PackageReleaseNotes>v0.16.2 fixes the startup screen that filled with repeated prompt borders and left the first agent unable to take input. Focus requests made while a component finishes rendering now wait for the render in progress to complete. Full release notes: https://github.com/DevMando/MandoCode/blob/v0.16.2/docs/CHANGELOG.md</PackageReleaseNotes>
+    <PackageReleaseNotes>MandoCode 0.17.0 celebrates one year with Claude Code and Codex through ACP, collaboration with native Ollama agents, shared skills and context snapshots, managed terminals, smoother workspace rendering, and a skippable hyperspace startup animation. Requires .NET 10. Special thanks to TeseySTD for the original ACP contribution. Full release notes: https://github.com/DevMando/MandoCode/blob/v0.17.0/docs/CHANGELOG.md</PackageReleaseNotes>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageIcon>MC.png</PackageIcon>
     <ApplicationIcon>MC.ico</ApplicationIcon>
@@ -52,6 +52,11 @@
     <PackageReference Include="ModelContextProtocol" Version="2.2.0" />
     <PackageReference Include="NAudio" Version="2.2.1" />
     <PackageReference Include="RazorConsole.Core" Version="0.7.0" />
+    <!-- Security pin: RazorConsole.Core 0.7.0 -> Microsoft.AspNetCore.Components.Web/Forms 10.0.14
+         pulls Microsoft.Extensions.Validation 10.0.14, which is affected by GHSA-rqwp-67g9-2w53
+         (ASP.NET Core DoS, fixed in 10.0.16). NuGet audit + TreatWarningsAsErrors fails restore
+         (NU1903) without this. Drop the pin once RazorConsole depends on >= 10.0.16. -->
+    <PackageReference Include="Microsoft.Extensions.Validation" Version="10.0.16" />
     <PackageReference Include="YamlDotNet" Version="18.1.0" />
   </ItemGroup>
 

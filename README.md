@@ -41,11 +41,17 @@ Save an agent's context as a summary, carry it into another agent, or import mul
 
 Named workspaces hold **up to four independent agents each**. Keyboard shortcuts keep agent navigation, file browsing, project directories, context snapshots, MCP servers, and Skills within reach while other agents continue working.
 
-## A new way to work in the terminal — v0.16.0
+## New in v0.17.0: external agents over ACP
 
-**Patch v0.16.2:** fixes the startup screen that filled with repeated prompt borders and left the first agent unable to take input. See the [release notes](docs/CHANGELOG.md#0162---2026-11-11).
+> **Requires .NET 10.** Install the [.NET 10 SDK](https://dotnet.microsoft.com/en-us/download/dotnet/10.0) before updating. See [Prerequisites](#prerequisites).
 
-Built on **RazorConsole 0.6.0**, this release brings multiple workspaces, up to four independent agents per workspace, agent collaboration, portable context snapshots, and saved-agent history into one terminal interface. Explore your files, manage MCP servers and Skills, and keep working while other agents handle their tasks.
+Released on MandoCode's first anniversary. MandoCode is now an **Agent Client Protocol (ACP) client**: run Claude Code (through an ACP adapter) and Codex in MandoCode panes next to your local Ollama agents. They can mention each other, delegate tasks, share Skills, and carry context snapshots across agent types. ACP panes also support session history with `--resume`, host-managed terminals, and pasted images. See the [v0.17.0 release notes](docs/CHANGELOG.md#0170---2026-12-10).
+
+The ACP client was contributed by [@TeseySTD](https://github.com/TeseySTD). Thank you! 🙏
+
+### v0.16: a new way to work in the terminal
+
+Built on **RazorConsole**, v0.16 brought multiple workspaces, up to four independent agents per workspace, agent collaboration, portable context snapshots, and saved-agent history into one terminal interface. Explore your files, manage MCP servers and Skills, and keep working while other agents handle their tasks.
 
 The conversation scrolls above a persistent multiline prompt, with searchable pickers and collapsible tool output. See the feature demos below or read the [changelog](docs/CHANGELOG.md) for the full release details.
 
@@ -56,7 +62,7 @@ The conversation scrolls above a persistent multiline prompt, with searchable pi
 - **.NET 10 SDK**: [dotnet.microsoft.com/download/dotnet/10.0](https://dotnet.microsoft.com/en-us/download/dotnet/10.0) *(the SDK includes the runtime, so install only the SDK)*
 - **Ollama**: [ollama.com/download](https://ollama.com/download) *(MandoCode walks you through setup on first run)*
 
-> **Next release requires .NET 10.** .NET 8 reached end of support on November 10, 2026,
+> **MandoCode 0.17.0 and later require .NET 10.** .NET 8 reached end of support on November 10, 2026,
 > and its fallback build has been removed. Install the .NET 10 SDK before updating.
 > Previously published versions are unchanged. Run `mandocode --doctor` to check your runtime.
 
@@ -1024,6 +1030,14 @@ MandoCode exists partly to prove the point: you can build a full-featured, agent
   <a href="LICENSE">MIT License</a>
 </p>
 ---
+
+## Contributors
+
+MandoCode is better because of the people who contribute to it. Thank you!
+
+- **[@TeseySTD](https://github.com/TeseySTD)**: built the original Agent Client Protocol (ACP) client ([#140](https://github.com/DevMando/MandoCode/pull/140)), the foundation for running Claude Code, Codex, and other external agents inside MandoCode.
+
+Want to join them? Issues and pull requests are welcome.
 
 ## Support MandoCode
 
