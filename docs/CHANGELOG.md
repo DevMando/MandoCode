@@ -71,7 +71,7 @@ A huge thank you to **[@TeseySTD](https://github.com/TeseySTD)**, who contribute
 
 - Move the Buy Me a Coffee badge alongside the project badges, remove the Made with <3 by Mando badge, and retain a concise support link in the README footer.
 
-- **The next release requires .NET 10.** Remove the .NET 8 CLI and ACP library builds, test target, and CI jobs following Microsoft's November 10, 2026 end of support. The NuGet tool package now includes only `net10.0` assets. Install the .NET 10 SDK before updating; previously published versions are unchanged. Update development, test, and release guidance to match.
+- **This release requires .NET 10.** Remove the .NET 8 CLI and ACP library builds, test target, and CI jobs following Microsoft's November 10, 2026 end of support. The NuGet tool package now includes only `net10.0` assets. Install the .NET 10 SDK before updating; previously published versions are unchanged. Update development, test, and release guidance to match.
 
 - Show the startup logo, version, and full command table only in the first agent pane. Additional agent panes retain the startup status and show a single `/help` hint. Display vision support with 😎 and place "MandoCode is ready!" last, immediately after the vision status when supported.
 - Show ACP tool calls as persistent, expandable activity rows with status updates in place, concise summaries, and bounded command/output details. Attach completed diffs to their call and show terminal-output limitations only inside the details. Preserve permission denial and mark unfinished calls honestly when a turn ends or is interrupted. Native tool groups retain their existing behavior.
