@@ -20,7 +20,7 @@
     <RepositoryUrl>https://github.com/DevMando/MandoCode</RepositoryUrl>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <PackageTags>ai;cli;coding-assistant;ollama;agent-framework;razorconsole;multi-agent;local-llm;dotnet10</PackageTags>
-    <PackageReleaseNotes>v0.16.2 fixes the startup screen that filled with repeated prompt borders and left the first agent unable to take input. Focus requests made while a component finishes rendering now wait for the render in progress to complete. Full release notes: https://github.com/DevMando/MandoCode/blob/v0.16.2/docs/CHANGELOG.md</PackageReleaseNotes>
+    <PackageReleaseNotes>MandoCode 0.17.0 celebrates one year with Claude Code and Codex through ACP, collaboration with native Ollama agents, shared skills and context snapshots, managed terminals, smoother workspace rendering, and a skippable hyperspace startup animation. Requires .NET 10. Special thanks to TeseySTD for the original ACP contribution. Full release notes: https://github.com/DevMando/MandoCode/blob/v0.17.0/docs/CHANGELOG.md</PackageReleaseNotes>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageIcon>MC.png</PackageIcon>
     <ApplicationIcon>MC.ico</ApplicationIcon>
