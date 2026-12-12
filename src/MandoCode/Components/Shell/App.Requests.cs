@@ -14,6 +14,7 @@ public partial class App
     {
         _lastRequestError = null;
         _lastCompletedReply = null;
+        using var response = TrackResponse();
         (Pane?.Session ?? TuiConsole.Current)?.BeginToolTurn();
         // A proposal belongs to the turn that produced it. Without this, a plan proposed during a
         // turn the user then cancelled would sit in the single slot and execute at the end of some
@@ -208,6 +209,7 @@ public partial class App
         catch (OperationCanceledException)
         {
             _lastRequestError = "Request cancelled.";
+            _responseDismissed = true;
             Spinner.Stop();
             TuiConsole.WriteLine();
             TuiConsole.MarkupLine("[yellow]Request cancelled.[/]");

@@ -42,6 +42,9 @@ public sealed class ApprovalSelectCoordinator
     /// <summary>Title for <see cref="Preview"/>.</summary>
     public string? PreviewTitle { get; private set; }
 
+    /// <summary>What to tell a user who is looking elsewhere; null for menus the user opened themselves.</summary>
+    public string? Attention { get; private set; }
+
     /// <summary>
     /// Fires when <see cref="IsActive"/> changes so App.razor can re-render.
     /// </summary>
@@ -58,13 +61,15 @@ public sealed class ApprovalSelectCoordinator
 
     /// <param name="cancelOnEscape">When true, Escape closes the menu and the awaiter gets <see cref="Cancelled"/>.</param>
     /// <param name="initialIndex">The entry the cursor starts on; out-of-range values fall back to the first entry.</param>
+    /// <param name="attention">Notification text for a request the user did not start, such as a tool approval.</param>
     public Task<string> RequestAsync(
         IReadOnlyList<Option> options,
         IReadOnlyList<PreviewLine>? preview = null,
         string? previewTitle = null,
         bool cancelOnEscape = false,
         int initialIndex = 0,
-        Acp.AcpSessionPickerState? sessionPicker = null)
+        Acp.AcpSessionPickerState? sessionPicker = null,
+        string? attention = null)
     {
         TaskCompletionSource<string> tcs;
         lock (_gate)
@@ -82,6 +87,7 @@ public sealed class ApprovalSelectCoordinator
             PreviewTitle = previewTitle;
             CancelOnEscape = cancelOnEscape;
             InitialIndex = initialIndex >= 0 && initialIndex < options.Count ? initialIndex : 0;
+            Attention = attention;
             IsActive = true;
         }
 
@@ -103,6 +109,7 @@ public sealed class ApprovalSelectCoordinator
             SessionPicker = null;
             CancelOnEscape = false;
             InitialIndex = 0;
+            Attention = null;
         }
 
         StateChanged?.Invoke();

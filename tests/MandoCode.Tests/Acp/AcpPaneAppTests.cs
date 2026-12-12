@@ -30,11 +30,11 @@ public class AcpPaneAppTests
         public string Folder = default!;
         private IDisposable _scope = default!;
 
-        public static Harness Create()
+        public static Harness Create(Action<IServiceCollection>? configure = null)
         {
             var h = new Harness { Folder = Path.Combine(Path.GetTempPath(), "mandocode-acp-app-" + Guid.NewGuid().ToString("N")) };
             Directory.CreateDirectory(h.Folder);
-            h.Services = AcpTestHost.Services(h.Folder);
+            h.Services = AcpTestHost.Services(h.Folder, configure);
             h.Pane = h.Services.GetRequiredService<AgentWorkspace>().Add(acpAgent: "claude");
             h.App = new App { Pane = h.Pane };
             foreach (var name in new[] { "ApprovalMenu", "PromptGate", "KeyCoordinator", "Config", "ProjectRoot", "Shell", "Spinner", "Lifetime" })
@@ -659,6 +659,38 @@ public class AcpPaneAppTests
         Assert.Single(h.Runtime.Prompts);
         Assert.Equal("project update", Field<string>(h.App, "_pendingAcpProjectNotice"));
         Assert.Contains("Your request was not sent", h.Output);
+    }
+
+    private sealed class ManualClock : TimeProvider
+    {
+        public long Ticks;
+        public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+        public override long GetTimestamp() => Ticks;
+    }
+
+    [Theory]
+    [InlineData(29, StopReasons.EndTurn, false, "")]
+    [InlineData(31, StopReasons.EndTurn, false, "\u001b]9;MandoCode: response finished\u0007")]
+    [InlineData(31, StopReasons.EndTurn, true, "\u001b]9;MandoCode: claude: response finished\u0007")]
+    [InlineData(31, StopReasons.Cancelled, false, "")]
+    public async Task OnlyALongResponseNotifies(int seconds, string stopReason, bool severalPanes, string expected)
+    {
+        var clock = new ManualClock();
+        await using var h = Harness.Create(services => services.AddSingleton(new TerminalNotifier(_ => "WezTerm", () => true, clock)));
+        if (severalPanes) h.Pane.Workspace.Add();
+        var startup = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        SetField(h.App, "_acpStart", startup.Task);
+        var output = new StringWriter();
+        using var scope = TuiConsole.Enter(h.Pane.Session, output);
+
+        var send = (Task)typeof(App).GetMethod("ProcessAcpRequestAsync", BindingFlags.Instance | BindingFlags.NonPublic)!
+            .Invoke(h.App, ["question", CancellationToken.None])!;
+        clock.Ticks = TimeSpan.FromSeconds(seconds).Ticks;
+        h.Runtime.Succeed(stopReason);
+        startup.SetResult(true);
+        await send;
+
+        Assert.Equal(expected, output.ToString());
     }
 
     [Fact]

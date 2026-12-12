@@ -76,6 +76,11 @@ public sealed class AgentModelDefaults(MandoCodeConfig configuration)
         if (!ConfigKeySetter.TrySet(defaults, key, value).Ok) return;
         var existing = agents.ToArray();
         UpdateSettings(defaults, existing);
+        if (key.ToLowerInvariant() is "notifications" or "enablenotifications")
+        {
+            configuration.EnableNotifications = defaults.EnableNotifications;
+            foreach (var agent in existing) agent.EnableNotifications = defaults.EnableNotifications;
+        }
         if (key.Equals("model", StringComparison.OrdinalIgnoreCase) || key.Equals("modelName", StringComparison.OrdinalIgnoreCase))
         {
             configuration.ModelName = configuration.DefaultAgentModel = defaults.GetEffectiveModelName();

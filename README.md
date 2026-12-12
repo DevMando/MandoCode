@@ -287,6 +287,8 @@ Some management shortcuts apply to native agents only. ACP panes show the comman
 | **Page Up / Page Down** | Scroll the conversation from the prompt |
 | **Ctrl+End** | Return to the latest conversation output |
 
+MandoCode notifies you through the terminal when a tool, command, MCP or plan approval is waiting, and when a response that took over 30 seconds finishes. WezTerm, iTerm2, Ghostty and kitty receive an `OSC 9` notification; other terminals get a bell. Turn it off with `/config set notifications false`.
+
 Use **`/keybindings`** for the full reference, including menu navigation and editor controls. Type **`/`** to search available commands and see their descriptions. Shortcuts depend on your terminal forwarding the key combination to MandoCode.
 
 ---
