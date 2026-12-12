@@ -156,6 +156,32 @@ public class InputStateMachine
         return InputAction.Redraw;
     }
 
+    public bool HasHistory => _history.Count > 0;
+
+    /// <summary>
+    /// Steps through submitted inputs (VDOM path): -1 is older, 1 is newer. <paramref name="draft"/>
+    /// is the whole editor text, restored after the newest entry. Returns null when nothing changes.
+    /// </summary>
+    public string? RecallHistory(int direction, string draft)
+    {
+        if (direction < 0 ? _history.Count == 0 || _historyIndex == 0 : _historyIndex < 0) return null;
+        _mode = AutocompleteMode.None;
+        _atAnchorPos = -1;
+        _selectedIndex = 0;
+        _input.Clear();
+        _input.Append(draft);
+        if (direction < 0) HandleUpArrow();
+        else HandleDownArrow();
+        return _input.ToString();
+    }
+
+    /// <summary>Ends history navigation, so the current text becomes the draft again.</summary>
+    public void ResetHistoryNavigation()
+    {
+        _historyIndex = -1;
+        _savedInput = null;
+    }
+
     /// <summary>Clears command history.</summary>
     public void ClearHistory()
     {

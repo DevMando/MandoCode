@@ -221,7 +221,7 @@ Native agents run MandoCode's tools and planning. ACP panes use the external age
 | **Memory** | Agent history | Search and restore native agents; continue ACP sessions through the adapter when supported |
 | **Tools** | File Explorer and Git review | Browse files, attach references, change directories, and inspect project diffs |
 | **Tools** | Skills | Manage reusable skills in native panes; let ACP agents discover and read enabled skills through the bridge |
-| **Input** | Multiline drafts | Wrapped prompts, multiline paste, and cursor navigation before conversation scrolling |
+| **Input** | Multiline drafts | Wrapped prompts, multiline paste, and cursor navigation, and prompt history |
 | **Input** | Vision attachments | Reference image files; paste clipboard images with Alt+V on Windows |
 | **Sharing** | HTML transcripts | Export formatted conversations, code, and complete tool output with `/transcript-save` |
 | **AI** | Project-aware assistant | Reads, writes, deletes, and searches your entire codebase |
@@ -284,6 +284,7 @@ Some management shortcuts apply to native agents only. ACP panes show the comman
 | **Alt+K** | Open the Skills manager |
 | **Alt+V** | Attach a clipboard image (Windows, vision-capable models) |
 | **Tab** in the `@` picker | Switch between Files and Agents |
+| **Up / Down** on the first or last line of the prompt | Recall this agent's earlier prompts and commands, then return to your draft |
 | **Page Up / Page Down** | Scroll the conversation from the prompt |
 | **Ctrl+End** | Return to the latest conversation output |
 
@@ -382,7 +383,7 @@ Use `/ollama-pull` anytime to browse the Ollama library, choose a model tag, and
 
 Type `@` for files, then **Tab** to switch to open agents across workspaces. Type a name to filter, use Up/Down and Enter to select, or press Tab again for files. The switching hint appears only in the picker title. Escape closes the picker without deleting your text. Names with spaces are quoted automatically. Selecting a file that shares an agent's name inserts an explicit `@./` path.
 
-Try `What is @Ares working on?` or `Ask @Ares what it found and let me know later.` The picker shows plain agent names in purple, with white text when highlighted. Recognized chat mentions appear with consistent agent avatars and purple names in submitted prompts and reply prose. File paths, email addresses, code snippets, and unknown names stay literal. Agent interactions have their own collapsed sections in both transcripts, showing participants and live status. Expand one to inspect requests, messages, task commentary, tool calls, and Markdown replies with timestamps. Expansion stays open as updates arrive; failures and cancellations also have a visible notice. The main answer to the user stays outside the section. Up/Down moves through multiline drafts first, then scrolls the conversation when the caret reaches its first or last line. Each agent uses its own model, context, tools, and approval settings; busy agents keep working and call loops are blocked.
+Try `What is @Ares working on?` or `Ask @Ares what it found and let me know later.` The picker shows plain agent names in purple, with white text when highlighted. Recognized chat mentions appear with consistent agent avatars and purple names in submitted prompts and reply prose. File paths, email addresses, code snippets, and unknown names stay literal. Agent interactions have their own collapsed sections in both transcripts, showing participants and live status. Expand one to inspect requests, messages, task commentary, tool calls, and Markdown replies with timestamps. Expansion stays open as updates arrive; failures and cancellations also have a visible notice. The main answer to the user stays outside the section. Up/Down moves through multiline drafts first, then recalls that agent's earlier prompts when the caret reaches the first or last line; before anything has been submitted, it scrolls the conversation instead. Each agent uses its own model, context, tools, and approval settings; busy agents keep working and call loops are blocked.
 
 | Agent tool | Behavior |
 |---|---|
