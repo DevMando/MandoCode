@@ -18,6 +18,10 @@ public sealed class PromptComposerState(InputStateMachine machine)
     public AgentPane[] AgentSuggestions { get; private set; } = [];
     public int AgentSelected { get; private set; }
     private string? _dismissedAt;
+    // Set while the editor shows an unedited history entry: its suggestions stay closed
+    // so that Up/Down keep stepping through history instead of moving in a picker.
+    private string? _recalled;
+    public bool HasHistory => machine.HasHistory;
     public (int Start, string Fragment)? AtFragment
     {
         get
@@ -35,7 +39,7 @@ public sealed class PromptComposerState(InputStateMachine machine)
             return (start, fragment);
         }
     }
-    public bool AtPickerOpen => Agents is not null && AtFragment is { } at && _dismissedAt != Buffer.Text[..Buffer.Cursor] &&
+    public bool AtPickerOpen => _recalled is null && Agents is not null && AtFragment is { } at && _dismissedAt != Buffer.Text[..Buffer.Cursor] &&
         (ViewingAgents || FilesLoading || IsOpen || !at.Fragment.EndsWith('/'));
     public bool ToggleAgentView()
     {
@@ -46,6 +50,20 @@ public sealed class PromptComposerState(InputStateMachine machine)
     }
     public void SetText(string text)
     {
+        _recalled = null;
+        machine.ResetHistoryNavigation();
+        Replace(text);
+    }
+    /// <summary>Shows the previous (-1) or next (1) submitted input. False when there is none.</summary>
+    public bool RecallHistory(int direction)
+    {
+        if (machine.RecallHistory(direction, Buffer.Text) is not { } text) return false;
+        _recalled = text;
+        Replace(text);
+        return true;
+    }
+    private void Replace(string text)
+    {
         Buffer.SetText(text);
         Buffer.Begin(text.Length, 1, false);
         Buffer.End();
@@ -54,6 +72,11 @@ public sealed class PromptComposerState(InputStateMachine machine)
     }
     public void Refresh()
     {
+        if (_recalled is not null && _recalled != Buffer.Text)
+        {
+            _recalled = null;
+            machine.ResetHistoryNavigation();
+        }
         if (AtFragment is { } at && Agents is not null && AgentsAvailable)
         {
             var selected = AgentSuggestions.ElementAtOrDefault(AgentSelected)?.PersistKey;
@@ -67,7 +90,7 @@ public sealed class PromptComposerState(InputStateMachine machine)
             // Hidden agents keep the dismissal: only a missing @ fragment resets it.
             if (AtFragment is null) _dismissedAt = null;
         }
-        if (!ViewingAgents) machine.UpdateText(Buffer.Text[..Buffer.Cursor]);
+        if (!ViewingAgents && _recalled is null) machine.UpdateText(Buffer.Text[..Buffer.Cursor]);
     }
     public void InsertAgent(int index)
     {
@@ -143,5 +166,9 @@ public sealed class PromptComposerState(InputStateMachine machine)
         }
         return true;
     }
-    public void Submitted(string text) => machine.SubmitInput(text);
+    public void Submitted(string text)
+    {
+        _recalled = null;
+        machine.SubmitInput(text);
+    }
 }

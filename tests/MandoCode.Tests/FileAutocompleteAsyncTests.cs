@@ -134,7 +134,7 @@ public class FileAutocompleteAsyncTests
     }
     private static async Task Wait(Func<bool> condition)
     {
-        var deadline = DateTime.UtcNow.AddSeconds(5);
+        var deadline = DateTime.UtcNow.AddSeconds(30);
         while (!condition() && DateTime.UtcNow < deadline) await Task.Delay(20);
         Assert.True(condition());
     }

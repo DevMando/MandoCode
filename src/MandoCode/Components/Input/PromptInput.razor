@@ -353,7 +353,12 @@
             {
                 _composer.Refresh(); StateHasChanged();
             }
-            else if (!key.ShiftKey) await OnScroll.InvokeAsync(key.Key);
+            else if (!key.ShiftKey)
+            {
+                // At the first or last row the arrows walk history; with none yet, they scroll.
+                if (Disabled || !_composer.HasHistory) await OnScroll.InvokeAsync(key.Key);
+                else if (_composer.RecallHistory(direction)) { _cursorNavigation.Reset(); StateHasChanged(); }
+            }
             return true;
         }
         if (Disabled)
