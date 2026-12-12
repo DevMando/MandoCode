@@ -381,6 +381,7 @@ public partial class App
     {
         _lastRequestError = null;
         _lastCompletedReply = null;
+        using var response = TrackResponse();
         (Pane?.Session ?? TuiConsole.Current)?.BeginToolTurn();
         TuiConsole.WriteLine();
 
@@ -397,6 +398,7 @@ public partial class App
                 try { await connecting.WaitAsync(token); }
                 catch (OperationCanceledException)
                 {
+                    _responseDismissed = true;
                     Print(new Text("Request cancelled before the agent was ready.", new Style(Color.Yellow)));
                     return;
                 }
@@ -449,6 +451,7 @@ public partial class App
             if (outcome.Error is null && !outcome.Cancelled)
                 Snapshots.ClearImports();
             _lastRequestError = outcome.Error ?? (outcome.Cancelled ? "Request cancelled." : null);
+            _responseDismissed |= outcome.Cancelled;
             if (outcome.ReplyText.Length > 0)
             {
                 _lastCompletedReply = outcome.ReplyText;

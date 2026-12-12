@@ -2,6 +2,10 @@
 
 All notable changes to MandoCode will be documented in this file.
 
+## Unreleased
+
+- Get a terminal notification when an approval or a proposed plan is waiting, or when a response that took over 30 seconds finishes. WezTerm, iTerm2, Ghostty and kitty show `OSC 9` notifications; other terminals ring the bell. Turn it off with `/config set notifications false`.
+
 ## [0.17.0] - 2026-12-10
 
 > **⚠️ Requires .NET 10.** MandoCode 0.17.0 ships only `net10.0` assets. .NET 8 reached end of support on November 10, 2026. Install the [.NET 10 SDK](https://dotnet.microsoft.com/en-us/download/dotnet/10.0) **before** running `dotnet tool update -g MandoCode`, and run `mandocode --doctor` to confirm your runtime. Previously published versions are unchanged.

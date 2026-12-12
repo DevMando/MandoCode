@@ -225,6 +225,15 @@ public static class ConfigKeySetter
                 }
                 return Fail("Error: Value must be 'true' or 'false'");
 
+            case "notifications":
+            case "enablenotifications":
+                if (bool.TryParse(value, out var enableNotifications))
+                {
+                    config.EnableNotifications = enableNotifications;
+                    return new(true, $"✓ Notifications {(enableNotifications ? "enabled" : "disabled")}");
+                }
+                return Fail("Error: Value must be 'true' or 'false'");
+
             case "themecustomization":
             case "enablethemecustomization":
                 if (bool.TryParse(value, out var enableTheme))
@@ -316,5 +325,6 @@ public static class ConfigKeySetter
         tavilyKey            {(string.IsNullOrWhiteSpace(config.TavilyApiKey) ? "not set" : MandoCodeConfig.MaskApiKey(config.TavilyApiKey))}  (Tavily API key for reliable web search — free at https://app.tavily.com; "clear" to remove)
         mcp                  {config.EnableMcp}
         themeCustomization   {config.EnableThemeCustomization}
+        notifications        {config.EnableNotifications}  (terminal notification for approvals and long responses)
         """;
 }

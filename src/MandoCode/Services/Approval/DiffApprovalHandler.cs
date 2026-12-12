@@ -134,7 +134,8 @@ public class DiffApprovalHandler
         {
             var approvalChoice = await _approvalSelect.RequestAsync(choices,
                 scrollDiff ? BuildDiffPreview(displayLines) : null,
-                scrollDiff ? $"Diff: {relativePath}" : null);
+                scrollDiff ? $"Diff: {relativePath}" : null,
+                attention: "approval needed for a file change");
 
             if (approvalChoice == ApproveLabel)
             {
@@ -228,7 +229,7 @@ public class DiffApprovalHandler
         DiffApprovalResult result;
         using (_keyCoordinator.Suppress())
         {
-            var approvalChoice = await _approvalSelect.RequestAsync(cmdChoices);
+            var approvalChoice = await _approvalSelect.RequestAsync(cmdChoices, attention: "approval needed for a command");
 
             if (approvalChoice == ApproveLabel)
             {
@@ -366,7 +367,8 @@ public class DiffApprovalHandler
         using (_keyCoordinator.Suppress())
         {
             var approvalChoice = await _approvalSelect.RequestAsync(delChoices,
-                deletePreview, deletePreview != null ? $"Delete: {relativePath}" : null);
+                deletePreview, deletePreview != null ? $"Delete: {relativePath}" : null,
+                attention: "approval needed to delete a file");
 
             if (approvalChoice == ApproveDeletionLabel)
             {
@@ -542,7 +544,7 @@ public class DiffApprovalHandler
         string choice;
         using (_keyCoordinator.Suppress())
         {
-            choice = await _approvalSelect.RequestAsync(mcpChoices);
+            choice = await _approvalSelect.RequestAsync(mcpChoices, attention: "approval needed for an MCP tool");
         }
 
         DiffApprovalResult result;
