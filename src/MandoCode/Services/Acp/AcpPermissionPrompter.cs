@@ -79,7 +79,8 @@ public sealed class AcpPermissionPrompter
             string choice;
             using (_suppressKeys())
             {
-                var answer = _menu.RequestAsync(options, preview, previewTitle, cancelOnEscape: true);
+                var answer = _menu.RequestAsync(options, preview, previewTitle, cancelOnEscape: true,
+                    attention: "approval needed for an agent tool");
                 using var registration = cancellationToken.Register(_menu.Cancel);
                 choice = await answer;
             }

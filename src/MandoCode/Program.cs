@@ -138,6 +138,7 @@ class Program
         services.AddSingleton<IClipboardImageReader>(sp => sp.GetRequiredService<WindowsClipboardImageReader>());
         services.AddSingleton<IClipboardTextReader>(sp => sp.GetRequiredService<WindowsClipboardImageReader>());
         services.AddSingleton<CliDelegations>();
+        services.AddSingleton(new Services.TerminalNotifier());
         services.AddSingleton(new AgentModelDefaults(config));
         services.AddSingleton(new CliIntegrationCoordinator(config));
         // Register configuration per agent
@@ -445,6 +446,7 @@ class Program
         Console.WriteLine("  • taskPlanning    - Enable/disable task planning (true/false)");
         Console.WriteLine("  • diffApprovals   - Enable/disable diff approval prompts (true/false)");
         Console.WriteLine("  • themeCustomization - Enable/disable terminal theme customization (true/false)");
+        Console.WriteLine("  • notifications      - Notify on approvals and long responses (true/false)");
         Console.WriteLine("  • webSearch          - Enable/disable web search capabilities (true/false)");
         Console.WriteLine("  • tavilyKey          - Tavily API key for reliable web search (free at https://app.tavily.com; \"clear\" to remove)");
         Console.WriteLine("  • mcp                - Enable/disable MCP server integration (true/false)");

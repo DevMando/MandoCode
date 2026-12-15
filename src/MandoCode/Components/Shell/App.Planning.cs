@@ -232,6 +232,8 @@ public partial class App
 
     private async Task ForcePlanAsync(string planningRequest, string originalRequest)
     {
+        _lastRequestError = null;
+        using var response = TrackResponse();
         _requestCts = new CancellationTokenSource();
         StartCancelKeyListener();
         var rejected = false;
@@ -250,10 +252,12 @@ public partial class App
         }
         catch (OperationCanceledException)
         {
+            _responseDismissed = true;
             TuiConsole.MarkupLine("[yellow]Planning cancelled.[/]");
         }
         catch (Exception ex)
         {
+            _lastRequestError = ex.Message;
             TuiConsole.MarkupLine($"[red]Could not create plan:[/] {Spectre.Console.Markup.Escape(ex.Message)}");
         }
         finally
@@ -394,6 +398,8 @@ public partial class App
             // keyboard pump and silently steal arrow presses and typed characters.
             using (KeyCoordinator.Suppress())
             {
+                NotifyUser("a plan is waiting for approval");
+
                 // Loops so editing a step returns to the menu: reviewing a plan is iterative, and
                 // being forced to approve or reject immediately after one edit defeats the point.
                 while (true)
@@ -416,6 +422,7 @@ public partial class App
         if (choice == CancelRequestLabel)
         {
             _lastPlanOutcome = PlanTurnOutcome.Cancelled;
+            _responseDismissed = true;
             TuiConsole.MarkupLine("[dim]Plan cancelled.[/]");
             TuiConsole.WriteLine();
             // Cancel the token rather than trusting a "stop here" string. This predates deferred

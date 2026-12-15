@@ -4,6 +4,7 @@ All notable changes to MandoCode will be documented in this file.
 
 ## Unreleased
 
+- Get a terminal notification when an approval or a proposed plan is waiting, or when a response that took over 30 seconds finishes. WezTerm, iTerm2, Ghostty and kitty show `OSC 9` notifications; other terminals ring the bell. Turn it off with `/config set notifications false`.
 - Recall earlier prompts and slash commands with Up on the first line of the input and Down on the last; moving past the newest entry restores your draft. Each agent keeps its own history, and `/clear` resets it. Once a pane has history, Up/Down no longer scroll the conversation; use Page Up/Page Down or the mouse wheel.
 
 ## [0.17.0] - 2026-12-10

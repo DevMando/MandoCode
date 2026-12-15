@@ -380,6 +380,12 @@ public class MandoCodeConfig
     public bool EnableDiffApprovals { get; set; } = true;
 
     /// <summary>
+    /// Notify through the terminal when an approval is waiting or a long response has finished.
+    /// </summary>
+    [JsonPropertyName("enableNotifications")]
+    public bool EnableNotifications { get; set; } = true;
+
+    /// <summary>
     /// Enable token tracking and display.
     /// Shows session token totals and per-operation token costs.
     /// </summary>
@@ -810,6 +816,7 @@ public class MandoCodeConfig
         }
         Console.WriteLine($"  Task Planning: {(EnableTaskPlanning ? "Enabled" : "Disabled")}");
         Console.WriteLine($"  Diff Approvals: {(EnableDiffApprovals ? "Enabled" : "Disabled")}");
+        Console.WriteLine($"  Notifications: {(EnableNotifications ? "Enabled" : "Disabled")}");
         Console.WriteLine($"  Token Tracking: {(EnableTokenTracking ? "Enabled" : "Disabled")}");
         Console.WriteLine($"  Fallback Function Parsing: {(EnableFallbackFunctionParsing ? "Enabled" : "Disabled")}");
         Console.WriteLine($"  Deduplication Window: {FunctionDeduplicationWindowSeconds}s");

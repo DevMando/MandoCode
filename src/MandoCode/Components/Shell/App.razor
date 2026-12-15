@@ -1749,6 +1749,7 @@
             Pane?.Workspace.Refresh();
         }
         _approvalPreviewOffset = 0;   // every request starts at the top of its preview
+        if (ApprovalMenu.Attention is { } attention) NotifyUser(attention);
         InvokeAsync(StateHasChanged);
     }
 
