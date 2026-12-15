@@ -67,6 +67,47 @@ public sealed class PromptCursorNavigationTests
             await Key("ArrowDown", true); Assert.Equal(2, scroll.Count);
         });
     }
+    [Fact]
+    public async Task PromptArrowsRecallHistoryAndRestoreTheDraft()
+    {
+        var machine = new InputStateMachine(new Dictionary<string, string> { ["/help"] = "Help" }, null);
+        var registrations = new ServiceCollection().AddLogging(); registrations.AddRazorConsoleServices();
+        registrations.AddSingleton(machine);
+        await using var services = registrations.BuildServiceProvider();
+        await using var renderer = new HtmlRenderer(services, services.GetRequiredService<ILoggerFactory>());
+        await renderer.Dispatcher.InvokeAsync(async () => {
+            PromptInput input = null!; var scroll = new List<string>();
+            await renderer.RenderComponentAsync<Host>(ParameterView.FromDictionary(new Dictionary<string, object?> {
+                ["Capture"] = (Action<PromptInput>)(p => input = p), ["Scroll"] = (Action<string>)(s => scroll.Add(s))
+            }));
+            const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
+            var composer = (PromptComposerState)typeof(PromptInput).GetField("_composer", flags)!.GetValue(input)!;
+            Task<bool> Key(string key) => (Task<bool>)typeof(PromptInput).GetMethod("PreviewKey", flags)!.Invoke(input, [new KeyboardEventArgs { Key = key }])!;
+            composer.Submitted("older\nentry");
+            composer.Submitted("/help");
+            composer.SetText("my\ndraft");
+
+            // The caret moves to the first line before history is recalled.
+            await Key("ArrowUp"); Assert.Equal("my\ndraft", composer.Buffer.Text);
+            await Key("ArrowUp"); Assert.Equal("/help", composer.Buffer.Text);
+            Assert.False(composer.IsOpen);
+            await Key("ArrowUp"); Assert.Equal("older\nentry", composer.Buffer.Text);
+            await Key("ArrowUp"); await Key("ArrowUp"); Assert.Equal("older\nentry", composer.Buffer.Text);
+
+            await Key("ArrowDown"); await Key("ArrowDown"); Assert.Equal("/help", composer.Buffer.Text);
+            await Key("ArrowDown"); Assert.Equal("my\ndraft", composer.Buffer.Text);
+            Assert.Empty(scroll);
+
+            // An edited entry is a new draft, and its suggestions open again.
+            await Key("ArrowUp"); await Key("ArrowUp"); Assert.Equal("/help", composer.Buffer.Text);
+            composer.Buffer.SetText("/hel"); composer.Buffer.Begin(4, 1, false); composer.Buffer.End();
+            composer.Refresh();
+            Assert.True(composer.IsOpen);
+
+            machine.ClearHistory(); composer.SetText("");
+            await Key("ArrowUp"); Assert.Equal("ArrowUp", Assert.Single(scroll));
+        });
+    }
     public sealed class Host : ComponentBase {
         [Parameter] public Action<PromptInput>? Capture { get; set; }
         [Parameter] public Action<string>? Scroll { get; set; }

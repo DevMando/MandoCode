@@ -37,6 +37,7 @@ public static class Keybindings
         new("Agents", AgentHistory, "Open or close saved-agent history (/history)"),
         new("Agents", AgentFocus, "Switch agents in tab order (/agent-focus)"),
         new("Agents", AgentClose, "Close the selected idle agent (/agent-close)"),
+        new("Conversation", "Up / Down", "On the first / last line of the prompt, recall earlier input; scrolls until something is submitted"),
         new("Conversation", "Page Up / Page Down", "Scroll the conversation while the chat prompt is focused"),
         new("Conversation", "Ctrl+End", "Jump to the latest output from the chat prompt"),
         new("Conversation", "Escape / Ctrl+C", "Cancel an active response"),
