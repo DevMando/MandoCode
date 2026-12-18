@@ -1,0 +1,39 @@
+name: Native audio smoke
+on:
+  pull_request:
+    paths:
+      - 'src/MandoCode/Services/Music/**'
+      - 'tests/AudioSmoke/**'
+      - '.github/workflows/audio-smoke.yml'
+permissions:
+  contents: read
+jobs:
+  audio:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, rid: linux-x64 }
+          - { os: windows-latest, rid: win-x64 }
+          - { os: macos-latest, rid: osx-arm64 }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+      - name: Publish playback code with Native AOT
+        run: dotnet publish tests/AudioSmoke/AudioSmoke.csproj -c Release -r ${{ matrix.rid }} -o artifacts/audio
+      - name: Exercise MP3 playback on a virtual Linux output
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg pulseaudio gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-pulseaudio
+          pulseaudio --start --exit-idle-time=-1
+          pactl load-module module-null-sink sink_name=audio_test
+          pactl set-default-sink audio_test
+          ffmpeg -loglevel error -f lavfi -i sine=duration=2 "artifacts/test clip.mp3"
+          artifacts/audio/AudioSmoke "artifacts/test clip.mp3"
