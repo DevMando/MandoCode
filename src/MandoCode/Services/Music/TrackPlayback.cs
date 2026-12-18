@@ -59,8 +59,9 @@ internal sealed partial class WindowsMciPlayback : ITrackPlayback
         uint code = SendString(command, buffer, 256, 0);
         if (code != 0)
         {
-            string message = GetError(code, buffer, 256) != 0 ? new string(buffer) : $"MCI error {code}";
-            throw new InvalidOperationException(message);
+            string operation = command[..command.IndexOf(' ')];
+            string message = GetError(code, buffer, 256) != 0 ? new string(buffer) : "Unknown Windows audio error";
+            throw new InvalidOperationException($"MCI {operation} ({code & 0xffff}): {message}");
         }
         return new string(buffer);
     }
