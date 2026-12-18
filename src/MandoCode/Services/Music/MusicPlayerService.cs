@@ -1,11 +1,10 @@
 using MandoCode.Models;
-using NAudio.Wave;
 
 namespace MandoCode.Services;
 
 /// <summary>
 /// Core audio engine for lofi/synthwave background music playback.
-/// Uses NAudio WaveOutEvent with a LoopStream wrapper for seamless looping.
+/// Uses the platform audio backend; a completed track advances the playlist.
 /// </summary>
 public class MusicPlayerService : IDisposable
 {
@@ -15,11 +14,12 @@ public class MusicPlayerService : IDisposable
     private readonly Random _random = new();
     private readonly object _lock = new();
 
-    private WaveOutEvent? _waveOut;
-    private MemoryStream? _resourceStream;
-    private Mp3FileReader? _mp3Reader;
-    private WaveChannel32? _volumeChannel;
-    private List<MusicTrackInfo> _tracks = new();
+    private readonly Func<string, ITrackPlayback> _openPlayback;
+    private readonly Action _savePreferences;
+    private readonly Timer? _pollTimer;
+    private ITrackPlayback? _playback;
+    private string? _temporaryTrack;
+    private readonly List<MusicTrackInfo> _tracks = new();
     private bool _disposed;
 
     public bool IsPlaying { get; private set; }
@@ -35,6 +35,9 @@ public class MusicPlayerService : IDisposable
     public MusicPlayerService(MandoCodeConfig config)
     {
         _config = config;
+        _openPlayback = TrackPlayback.Open;
+        _savePreferences = () => config.Save();
+        _pollTimer = new Timer(_ => PollPlayback());
         _assembly = typeof(MusicPlayerService).Assembly;
         _userMusicPath = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
@@ -42,6 +45,18 @@ public class MusicPlayerService : IDisposable
 
         EnsureUserMusicFolders();
         DiscoverTracks();
+    }
+
+    // Test seam: exercise the playlist without audio hardware or writing user preferences.
+    internal MusicPlayerService(MandoCodeConfig config, IEnumerable<MusicTrackInfo> tracks,
+        Func<string, ITrackPlayback> openPlayback)
+    {
+        _config = config;
+        _assembly = typeof(MusicPlayerService).Assembly;
+        _userMusicPath = "";
+        _openPlayback = openPlayback;
+        _savePreferences = () => { };
+        _tracks.AddRange(tracks);
     }
 
     /// <summary>
@@ -138,38 +153,42 @@ public class MusicPlayerService : IDisposable
     /// </summary>
     public bool Play(string? genre = null)
     {
-        genre ??= _config.Music.Genre;
-        _config.Music.Genre = genre;
-
-        var genreTracks = GetAvailableTracks(genre);
-        if (genreTracks.Count == 0)
+        lock (_lock)
         {
-            // Try fallback to any genre
-            genreTracks = _tracks.ToList();
+            if (_disposed) return false;
+            genre ??= _config.Music.Genre;
+            _config.Music.Genre = genre;
+
+            var genreTracks = GetAvailableTracks(genre);
             if (genreTracks.Count == 0)
             {
-                AudioError = $"No MP3 files found. Drop .mp3 files into ~/.mandocode/music/{{genre}}/ (e.g. {_userMusicPath}/lofi/)";
-                return false;
+                // Try fallback to any genre
+                genreTracks = _tracks.ToList();
+                if (genreTracks.Count == 0)
+                {
+                    AudioError = $"No MP3 files found. Drop .mp3 files into ~/.mandocode/music/{{genre}}/ (e.g. {_userMusicPath}/lofi/)";
+                    return false;
+                }
             }
-        }
 
-        // Pick a random track (avoid repeating current if possible)
-        MusicTrackInfo track;
-        if (genreTracks.Count > 1 && CurrentTrack != null)
-        {
-            var candidates = genreTracks.Where(t => t != CurrentTrack).ToList();
-            track = candidates[_random.Next(candidates.Count)];
-        }
-        else
-        {
-            track = genreTracks[_random.Next(genreTracks.Count)];
-        }
+            // Pick a random track (avoid repeating current if possible)
+            MusicTrackInfo track;
+            if (genreTracks.Count > 1 && CurrentTrack != null)
+            {
+                var candidates = genreTracks.Where(t => t != CurrentTrack).ToList();
+                track = candidates[_random.Next(candidates.Count)];
+            }
+            else
+            {
+                track = genreTracks[_random.Next(genreTracks.Count)];
+            }
 
-        return PlayTrack(track);
+            return PlayTrack(track);
+        }
     }
 
     /// <summary>
-    /// Plays a specific track with looped playback. Supports both embedded resources and local files.
+    /// Plays a specific track and queues the next on completion. Supports both embedded resources and local files.
     /// </summary>
     private bool PlayTrack(MusicTrackInfo track)
     {
@@ -180,60 +199,34 @@ public class MusicPlayerService : IDisposable
 
             try
             {
-                if (!string.IsNullOrEmpty(track.FilePath))
+                string path = track.FilePath;
+                if (string.IsNullOrEmpty(path))
                 {
-                    // Local file track
-                    _mp3Reader = new Mp3FileReader(track.FilePath);
-                }
-                else
-                {
-                    // Embedded resource track
-                    using var stream = _assembly.GetManifestResourceStream(track.ResourceName);
-                    if (stream == null)
-                    {
-                        AudioError = $"Embedded audio resource not found: {track.ResourceName}";
-                        return false;
-                    }
+                    using var stream = _assembly.GetManifestResourceStream(track.ResourceName)
+                        ?? throw new FileNotFoundException($"Embedded audio resource not found: {track.ResourceName}");
 
-                    // Copy to MemoryStream for seeking support (required for looping)
-                    _resourceStream = new MemoryStream();
-                    stream.CopyTo(_resourceStream);
-                    _resourceStream.Position = 0;
-
-                    _mp3Reader = new Mp3FileReader(_resourceStream);
+                    // The OS decoder accepts a file path; own and remove the temporary copy.
+                    _temporaryTrack = Path.Combine(Path.GetTempPath(), $"mandocode-{Guid.NewGuid():N}.mp3");
+                    using var file = new FileStream(_temporaryTrack, FileMode.CreateNew, FileAccess.Write);
+                    stream.CopyTo(file);
+                    path = _temporaryTrack;
                 }
 
-                _volumeChannel = new WaveChannel32(_mp3Reader);
-                _volumeChannel.Volume = _config.Music.Volume;
-                // NAudio's default PadWithZeroes=true never reports end-of-stream: after the
-                // last sample, playback "continues" as infinite silence, so track-end was
-                // invisible — the old LoopStream never saw the end it was waiting for, and a
-                // playlist stalled silently after one song. False lets the stream truly end,
-                // which is what makes PlaybackStopped fire.
-                _volumeChannel.PadWithZeroes = false;
-
-                _waveOut = new WaveOutEvent();
-                _waveOut.PlaybackStopped += OnPlaybackStopped;
-                _waveOut.Init(_volumeChannel);
-                _waveOut.Play();
+                _playback = _openPlayback(path);
+                _playback.SetVolume(_config.Music.Volume);
+                _playback.Play();
 
                 CurrentTrack = track;
                 IsPlaying = true;
                 IsPaused = false;
                 AudioAvailable = true;
                 AudioError = null;
-
+                _pollTimer?.Change(500, 500);
                 return true;
             }
             catch (Exception ex)
             {
-                AudioAvailable = false;
-                AudioError = $"Audio playback failed: {ex.Message}";
-                if (ex.Message.Contains("NoDriver") || ex.Message.Contains("waveOut"))
-                {
-                    AudioError += "\nIf on WSL2, ensure PulseAudio/PipeWire is configured for audio output.";
-                }
-                StopInternal();
+                PlaybackFailed(ex);
                 return false;
             }
         }
@@ -246,6 +239,7 @@ public class MusicPlayerService : IDisposable
     {
         lock (_lock)
         {
+            if (_disposed) return;
             StopInternal();
             IsPlaying = false;
             IsPaused = false;
@@ -256,75 +250,65 @@ public class MusicPlayerService : IDisposable
 
     private void StopInternal()
     {
-        // Each teardown swallows its own errors so one failing Dispose (NAudio can throw
-        // if the device vanished mid-playback) doesn't skip the rest of the chain.
-        static void Quietly(Action action) { try { action(); } catch { /* swallow disposal errors */ } }
-
-        // Unsubscribe FIRST: WaveOutEvent raises PlaybackStopped from Stop()/Dispose() too,
-        // and a deliberate stop or track switch must not auto-advance to another song.
-        Quietly(() => { if (_waveOut != null) _waveOut.PlaybackStopped -= OnPlaybackStopped; });
-        Quietly(() => _waveOut?.Stop());
-        Quietly(() => _waveOut?.Dispose());
-        Quietly(() => _volumeChannel?.Dispose());
-        Quietly(() => _mp3Reader?.Dispose());
-        Quietly(() => _resourceStream?.Dispose());
-
-        _waveOut = null;
-        _volumeChannel = null;
-        _mp3Reader = null;
-        _resourceStream = null;
+        _pollTimer?.Change(Timeout.Infinite, Timeout.Infinite);
+        try { _playback?.Dispose(); } catch { /* Best effort if a device disappears. */ }
+        _playback = null;
+        if (_temporaryTrack != null)
+        {
+            try { File.Delete(_temporaryTrack); } catch { /* Best effort cleanup. */ }
+            _temporaryTrack = null;
+        }
+        IsPlaying = false;
+        IsPaused = false;
     }
 
-    /// <summary>
-    /// Toggles pause/resume.
-    /// </summary>
+    private void PlaybackFailed(Exception error)
+    {
+        StopInternal();
+        CurrentTrack = null;
+        AudioAvailable = false;
+        AudioError = $"Audio playback failed: {error.Message}";
+    }
+
+    /// <summary>Toggles pause/resume without restarting the track.</summary>
     public void TogglePause()
     {
         lock (_lock)
         {
-            if (_waveOut == null) return;
-
-            if (IsPaused)
+            if (_disposed || _playback == null) return;
+            try
             {
-                _waveOut.Play();
-                IsPaused = false;
-                IsPlaying = true;
+                if (IsPaused)
+                {
+                    _playback.Resume();
+                    IsPaused = false;
+                    IsPlaying = true;
+                }
+                else
+                {
+                    _playback.Pause();
+                    IsPaused = true;
+                    IsPlaying = false;
+                }
             }
-            else
-            {
-                _waveOut.Pause();
-                IsPaused = true;
-                IsPlaying = false;
-            }
+            catch (Exception ex) { PlaybackFailed(ex); }
         }
     }
 
-    /// <summary>
-    /// Fires when a track runs out on its own — deliberate stops and track switches
-    /// unsubscribe before tearing the device down (see StopInternal), so reaching here means
-    /// the song genuinely ended. Advances to a random next track in the current genre, which
-    /// makes a folder of MP3s behave like a playlist; a genre with one track simply repeats.
-    /// This replaces the old LoopStream looping, which never engaged: WaveChannel32 padded
-    /// silence forever, so the stream end LoopStream was waiting for never arrived.
-    /// </summary>
-    private void OnPlaybackStopped(object? sender, StoppedEventArgs e)
+    /// <summary>Checks completion while holding the same lock used by Stop and Next.
+    /// A deliberate stop or a stale timer callback cannot resurrect a stopped playlist.</summary>
+    internal void PollPlayback()
     {
-        if (_disposed) return;
-
-        if (e.Exception != null)
+        lock (_lock)
         {
-            AudioAvailable = false;
-            AudioError = $"Audio playback failed: {e.Exception.Message}";
-            IsPlaying = false;
-            IsPaused = false;
-            return;
+            if (_disposed || !IsPlaying || IsPaused || _playback == null) return;
+            try
+            {
+                if (_playback.HasEnded)
+                    Play(_config.Music.Genre);
+            }
+            catch (Exception ex) { PlaybackFailed(ex); }
         }
-
-        // A Stop() racing this callback has already flipped IsPlaying — don't resurrect
-        // music the user just turned off.
-        if (!IsPlaying || IsPaused) return;
-
-        Play(_config.Music.Genre);
     }
 
     /// <summary>
@@ -340,15 +324,15 @@ public class MusicPlayerService : IDisposable
     /// </summary>
     public void SetVolume(float volume)
     {
+        if (!float.IsFinite(volume)) return;
         volume = Math.Clamp(volume, 0f, 1f);
         _config.Music.Volume = volume;
 
         lock (_lock)
         {
-            if (_volumeChannel != null)
-            {
-                _volumeChannel.Volume = volume;
-            }
+            if (_disposed) return;
+            try { _playback?.SetVolume(volume); }
+            catch (Exception ex) { PlaybackFailed(ex); }
         }
 
         SavePreferences();
@@ -359,79 +343,18 @@ public class MusicPlayerService : IDisposable
     /// </summary>
     private void SavePreferences()
     {
-        try { _config.Save(); } catch { /* non-critical */ }
+        try { _savePreferences(); } catch { /* non-critical */ }
     }
 
     public void Dispose()
     {
-        if (_disposed) return;
-        _disposed = true;
-
         lock (_lock)
         {
+            if (_disposed) return;
+            _disposed = true;
             StopInternal();
+            _pollTimer?.Dispose();
+            CurrentTrack = null;
         }
-    }
-}
-
-/// <summary>
-/// Wraps a WaveStream to loop seamlessly back to the start when the source ends.
-/// </summary>
-public class LoopStream : WaveStream
-{
-    private readonly WaveStream _source;
-
-    public LoopStream(WaveStream source)
-    {
-        _source = source ?? throw new ArgumentNullException(nameof(source));
-    }
-
-    public override WaveFormat WaveFormat => _source.WaveFormat;
-    public override long Length => _source.Length;
-
-    public override long Position
-    {
-        get => _source.Position;
-        set
-        {
-            if (!_source.CanSeek)
-                throw new NotSupportedException("Source stream does not support seeking");
-            _source.Position = value;
-        }
-    }
-
-    public override int Read(byte[] buffer, int offset, int count)
-    {
-        int totalRead = 0;
-        int loopResets = 0;
-        while (totalRead < count)
-        {
-            int read = _source.Read(buffer, offset + totalRead, count - totalRead);
-            if (read == 0)
-            {
-                if (_source.Position == 0 || loopResets >= 3)
-                {
-                    // Source is empty or stuck — avoid infinite loop
-                    break;
-                }
-                _source.Position = 0; // Loop back to start
-                loopResets++;
-            }
-            else
-            {
-                loopResets = 0;
-            }
-            totalRead += read;
-        }
-        return totalRead;
-    }
-
-    protected override void Dispose(bool disposing)
-    {
-        if (disposing)
-        {
-            _source.Dispose();
-        }
-        base.Dispose(disposing);
     }
 }
