@@ -7,9 +7,20 @@ internal sealed partial class LinuxPlayback : ITrackPlayback
     private const string Gst = "libgstreamer-1.0.so.0";
     private const int Null = 1, Paused = 3, Playing = 4;
     private const uint EndOfStream = 1, Error = 2;
-    private static readonly Lazy<bool> Initialized = new(() => gst_init_check(0, 0, 0) != 0);
+    private static readonly Lazy<bool> Initialized = new(Initialize);
+
     private nint _player;
     private nint _bus;
+
+    private static bool Initialize()
+    {
+        try { return gst_init_check(0, 0, 0) != 0; }
+        catch (DllNotFoundException ex)
+        {
+            throw new InvalidOperationException(
+                "Install GStreamer 1.0 with playback, MP3 decoding and audio output plugins.", ex);
+        }
+    }
 
     internal LinuxPlayback(string path)
     {

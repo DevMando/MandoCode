@@ -76,6 +76,23 @@ public class MusicPlayerServiceTests
         Assert.False(service.Play());
     }
 
+    [Fact]
+    public void DisposedPlayerCannotChangePreferencesOrRestart()
+    {
+        var config = new MandoCodeConfig();
+        using var service = new MusicPlayerService(config, [Track("a.mp3")], path => new FakePlayback(path));
+        Assert.True(service.Play());
+        service.SetVolume(0.25f);
+        service.Dispose();
+
+        service.SetVolume(0.75f);
+        Assert.Equal(0.25f, config.Music.Volume);
+        Assert.False(service.NextTrack());
+        Assert.False(service.IsPlaying);
+        Assert.False(service.IsPaused);
+        Assert.Null(service.CurrentTrack);
+    }
+
     private sealed class FakePlayback(string path) : ITrackPlayback
     {
         public string Path => path;

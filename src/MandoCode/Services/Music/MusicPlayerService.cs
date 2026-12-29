@@ -241,9 +241,6 @@ public class MusicPlayerService : IDisposable
         {
             if (_disposed) return;
             StopInternal();
-            IsPlaying = false;
-            IsPaused = false;
-            CurrentTrack = null;
         }
         SavePreferences();
     }
@@ -260,12 +257,12 @@ public class MusicPlayerService : IDisposable
         }
         IsPlaying = false;
         IsPaused = false;
+        CurrentTrack = null;
     }
 
     private void PlaybackFailed(Exception error)
     {
         StopInternal();
-        CurrentTrack = null;
         AudioAvailable = false;
         AudioError = $"Audio playback failed: {error.Message}";
     }
@@ -305,7 +302,7 @@ public class MusicPlayerService : IDisposable
             try
             {
                 if (_playback.HasEnded)
-                    Play(_config.Music.Genre);
+                    Play();
             }
             catch (Exception ex) { PlaybackFailed(ex); }
         }
@@ -314,10 +311,7 @@ public class MusicPlayerService : IDisposable
     /// <summary>
     /// Skips to the next random track in the current genre.
     /// </summary>
-    public bool NextTrack()
-    {
-        return Play(_config.Music.Genre);
-    }
+    public bool NextTrack() => Play();
 
     /// <summary>
     /// Sets playback volume (0.0 - 1.0).
@@ -326,11 +320,11 @@ public class MusicPlayerService : IDisposable
     {
         if (!float.IsFinite(volume)) return;
         volume = Math.Clamp(volume, 0f, 1f);
-        _config.Music.Volume = volume;
 
         lock (_lock)
         {
             if (_disposed) return;
+            _config.Music.Volume = volume;
             try { _playback?.SetVolume(volume); }
             catch (Exception ex) { PlaybackFailed(ex); }
         }
@@ -354,7 +348,6 @@ public class MusicPlayerService : IDisposable
             _disposed = true;
             StopInternal();
             _pollTimer?.Dispose();
-            CurrentTrack = null;
         }
     }
 }
