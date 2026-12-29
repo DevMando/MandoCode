@@ -653,6 +653,7 @@
             if (result.Connected && !string.IsNullOrEmpty(result.FinalModel))
             {
                 await AI.ReinitializeAsync(Config);
+                if (!result.Skipped) ModelDefaults.CompleteSetup(Config, result.FinalModel, AgentConfigs());
                 contextCleared = true;
             }
         }
@@ -666,6 +667,10 @@
         else Snapshots.ClearPending();
     }
     private bool _setupOpen { get => _presentation.IsOpen(AgentPanel.Setup); set => _presentation.SetOpen(AgentPanel.Setup, value); }
+    /// <summary>The configuration of every open agent, in all workspaces.</summary>
+    private IEnumerable<MandoCodeConfig> AgentConfigs() => Pane is null ? new[] { Config } :
+        (Pane.Workspace.Registry?.Workspaces.SelectMany(w => w.Panes) ?? Pane.Workspace.Panes)
+            .Select(p => p.Services.GetRequiredService<MandoCodeConfig>());
     private TaskCompletionSource<OnboardingFlow.FlowResult>? _setupCompletion;
     private void SetupComplete(OnboardingFlow.FlowResult result) => _setupCompletion?.TrySetResult(result);
 
@@ -817,10 +822,7 @@
         AnsiConsole.MarkupLine($"[green]✓ Now using {Spectre.Console.Markup.Escape(modelTag)}.[/]");
         if (defaultChoice.StartsWith("Yes", StringComparison.Ordinal))
         {
-            var agents = Pane is null ? new[] { Config } :
-                (Pane.Workspace.Registry?.Workspaces.SelectMany(w => w.Panes) ?? Pane.Workspace.Panes)
-                    .Select(p => p.Services.GetRequiredService<MandoCodeConfig>());
-            ModelDefaults.Select(modelTag, agents);
+            ModelDefaults.Select(modelTag, AgentConfigs());
             AnsiConsole.MarkupLine("[dim]Default model updated for new agents.[/]");
         }
 
@@ -1326,10 +1328,7 @@
     private async Task SaveAgentDefaults(AgentSettingsDraft draft)
     {
         await SaveAgentSettings(draft);
-        var agents = Pane is null ? new[] { Config } :
-            (Pane.Workspace.Registry?.Workspaces.SelectMany(w => w.Panes) ?? Pane.Workspace.Panes)
-                .Select(p => p.Services.GetRequiredService<MandoCodeConfig>());
-        ModelDefaults.Promote(Config, agents);
+        ModelDefaults.Promote(Config, AgentConfigs());
     }
     private void GitDiscarded(string path)
     {
