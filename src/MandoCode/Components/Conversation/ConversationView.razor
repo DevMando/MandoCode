@@ -1,11 +1,12 @@
 @namespace MandoCode.Components
 @using RazorConsole.Core.Rendering
 @inject ScrollableLayoutCoordinator LayoutCoordinator
+@inject RazorConsole.Core.Vdom.IVNodeLayoutAccessor Layouts
 @inject RazorConsole.Core.Focus.FocusManager Focus
 @implements IDisposable
 
-<view-height-scrollable data-lines-to-render="0" data-offset="@(_following ? int.MaxValue : _offset)" data-scroll-id="@_scrollId">
-    <div @key="_focusKey" data-vnode-hook="@_focusKey" data-focus-key="@_focusKey" data-focusable="@(Pane is null || Pane.Active)" data-focus-order="1" data-input-managed="true" data-manage-tab="@(Pane?.ExplorerFocus?.Active == true ? "true" : "false")" @onkeydown="HandleKey" @onwheel="HandleWheel">
+<view-height-scrollable data-lines-to-render="0" data-offset="@(_following ? int.MaxValue : _offset)" data-scroll-id="@_scrollId" data-vnode-hook="@_scrollId">
+    <div @key="_focusKey" data-vnode-hook="@_focusKey" data-focus-key="@_focusKey" data-focusable="@(Pane is null || Pane.Active)" data-focus-order="1" data-input-managed="true" data-manage-tab="@(Pane?.ExplorerFocus?.Active == true ? "true" : "false")" @onkeydown="HandleKey">
         @Header
         <ConversationTranscript Entries="_visibleEntries" Details="_details" OnAgentToggle="ToggleExchange" OnToolToggle="ToggleTools" />
     </div>
@@ -61,7 +62,8 @@
         var maximum = LayoutCoordinator.GetMaxOffset(_scrollId);
         if (maximum == int.MaxValue) return;
         var current = _following ? maximum : _offset;
-        var page = Math.Max(1, (Pane?.Height ?? SafeHeight) / 2);
+        var height = Layouts.GetLayoutByHookKeyOrDefault(_scrollId)?.Height ?? Pane?.Height ?? SafeHeight;
+        var page = Math.Max(1, height / 2);
         var next = key switch
         {
             "PageUp" => current - page,
@@ -80,10 +82,10 @@
         if (Pane is not null && Pane.Workspace.Key(Pane, key)) return;
         Scroll(key.Key);
     }
-    private void HandleWheel(WheelEventArgs wheel)
+    public void ScrollBy(int lines)
     {
         var maximum = LayoutCoordinator.GetMaxOffset(_scrollId);
-        if (maximum != int.MaxValue) SetOffset((_following ? maximum : _offset) + (int)wheel.DeltaY, maximum);
+        if (maximum != int.MaxValue) SetOffset((_following ? maximum : _offset) + lines, maximum);
     }
     private void SetOffset(int offset, int maximum)
     {

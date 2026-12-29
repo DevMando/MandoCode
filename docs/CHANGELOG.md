@@ -4,9 +4,10 @@ All notable changes to MandoCode will be documented in this file.
 
 ## Unreleased
 
+- Scroll the conversation one line with Up/Down at the edge of the prompt, half a page with Page Up/Down, or use the mouse wheel over the chat or prompt. Ctrl+Home jumps to the beginning and Ctrl+End resumes following new output. Your draft stays in place.
 - Play bundled and personal MP3s with `/music` on Linux and macOS using the same controls as Windows. Linux requires GStreamer 1.0 with playback, MP3 decoding, and audio output plugins. The player no longer depends on NAudio.
 - Get a terminal notification when an approval or a proposed plan is waiting, or when a response that took over 30 seconds finishes. WezTerm, iTerm2, Ghostty and kitty show `OSC 9` notifications; other terminals ring the bell. Turn it off with `/config set notifications false`.
-- Recall earlier prompts and slash commands with Up on the first line of the input and Down on the last; moving past the newest entry restores your draft. Each agent keeps its own history, and `/clear` resets it. Once a pane has history, Up/Down no longer scroll the conversation; use Page Up/Page Down or the mouse wheel.
+- Recall earlier prompts and slash commands with Alt+Up and Alt+Down. Moving past the newest entry restores your draft. Each agent keeps its own history, and `/clear` resets it.
 
 ## [0.17.0] - 2026-12-10
 
