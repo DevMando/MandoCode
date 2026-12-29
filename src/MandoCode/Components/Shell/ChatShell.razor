@@ -16,7 +16,8 @@ else
     <Flex Direction="FlexDirection.Row" FillWidth="true" FillHeight="true">
         @if (!NarrowPanel)
         {
-            <Box FillWidth="true" FillHeight="true">
+            @* Keep one wheel target around the viewport and prompt, outside the moving content. *@
+            <Box FillWidth="true" FillHeight="true" @onwheel="ScrollConversationWheel">
                 <CascadingValue Name="AgentContentWidth" Value="@ContentWidth">
                     <Flex Direction="FlexDirection.Column" FillWidth="true" FillHeight="true">
                         <Box FillWidth="true" FillHeight="true">
@@ -264,6 +265,10 @@ else
         }
     }
     private ConversationView? _conversation;
+    private void ScrollConversationWheel(WheelEventArgs wheel)
+    {
+        if (wheel.DeltaY != 0) _conversation?.ScrollBy(Math.Sign(wheel.DeltaY) * 3);
+    }
     public void Scroll(string key) => _conversation?.Scroll(key);
     private TuiSnapshot _state = new(Array.Empty<TuiEntry>(), false, "", "");
     private readonly CancellationTokenSource _shutdown = new();
