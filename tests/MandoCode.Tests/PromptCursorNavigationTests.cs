@@ -68,7 +68,7 @@ public sealed class PromptCursorNavigationTests
         });
     }
     [Fact]
-    public async Task PromptArrowsRecallHistoryAndRestoreTheDraft()
+    public async Task AltArrowsRecallHistoryAndRestoreTheDraftWhilePlainArrowsScroll()
     {
         var machine = new InputStateMachine(new Dictionary<string, string> { ["/help"] = "Help" }, null);
         var registrations = new ServiceCollection().AddLogging(); registrations.AddRazorConsoleServices();
@@ -82,29 +82,41 @@ public sealed class PromptCursorNavigationTests
             }));
             const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
             var composer = (PromptComposerState)typeof(PromptInput).GetField("_composer", flags)!.GetValue(input)!;
-            Task<bool> Key(string key) => (Task<bool>)typeof(PromptInput).GetMethod("PreviewKey", flags)!.Invoke(input, [new KeyboardEventArgs { Key = key }])!;
+            Task<bool> Key(string key, bool alt = false) => (Task<bool>)typeof(PromptInput).GetMethod("PreviewKey", flags)!.Invoke(input, [new KeyboardEventArgs { Key = key, AltKey = alt }])!;
             composer.Submitted("older\nentry");
             composer.Submitted("/help");
             composer.SetText("my\ndraft");
 
-            // The caret moves to the first line before history is recalled.
-            await Key("ArrowUp"); Assert.Equal("my\ndraft", composer.Buffer.Text);
-            await Key("ArrowUp"); Assert.Equal("/help", composer.Buffer.Text);
-            Assert.False(composer.IsOpen);
-            await Key("ArrowUp"); Assert.Equal("older\nentry", composer.Buffer.Text);
-            await Key("ArrowUp"); await Key("ArrowUp"); Assert.Equal("older\nentry", composer.Buffer.Text);
+            // Move within the draft first, then scroll without changing history.
+            await Key("ArrowUp");
+            Assert.Empty(scroll);
+            await Key("ArrowUp");
+            Assert.Equal("ArrowUp", Assert.Single(scroll));
+            Assert.Equal("my\ndraft", composer.Buffer.Text);
+            scroll.Clear();
 
-            await Key("ArrowDown"); await Key("ArrowDown"); Assert.Equal("/help", composer.Buffer.Text);
-            await Key("ArrowDown"); Assert.Equal("my\ndraft", composer.Buffer.Text);
+            await Key("ArrowUp", alt: true);
+            Assert.Equal("/help", composer.Buffer.Text);
+            Assert.False(composer.IsOpen);
+            await Key("ArrowUp", alt: true);
+            await Key("ArrowUp", alt: true);
+            Assert.Equal("older\nentry", composer.Buffer.Text);
+            await Key("ArrowDown", alt: true);
+            Assert.Equal("/help", composer.Buffer.Text);
+            await Key("ArrowDown", alt: true);
+            Assert.Equal("my\ndraft", composer.Buffer.Text);
             Assert.Empty(scroll);
 
-            // An edited entry is a new draft, and its suggestions open again.
-            await Key("ArrowUp"); await Key("ArrowUp"); Assert.Equal("/help", composer.Buffer.Text);
+            // History works even when the caret is on the last line.
+            await Key("ArrowUp", alt: true);
+            Assert.Equal("/help", composer.Buffer.Text);
             composer.Buffer.SetText("/hel"); composer.Buffer.Begin(4, 1, false); composer.Buffer.End();
             composer.Refresh();
             Assert.True(composer.IsOpen);
 
             machine.ClearHistory(); composer.SetText("");
+            await Key("ArrowUp", alt: true);
+            Assert.Empty(scroll);
             await Key("ArrowUp"); Assert.Equal("ArrowUp", Assert.Single(scroll));
         });
     }

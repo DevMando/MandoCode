@@ -133,27 +133,27 @@ public sealed class LiveTranscriptTests
         var half = layout?.Height / 2 ?? 0;
         Assert.InRange(half, 1, 11);
 
-        await Key("ArrowUp", alt: true);
+        await Key("ArrowUp");
         Offset(maximum - 1);
-        await Key("ArrowDown", alt: true);
+        await Key("ArrowDown");
         Offset(int.MaxValue);
         await Key("Home", ctrl: true);
         Offset(0);
-        await Key("UpArrow", alt: true);
+        await Key("UpArrow");
         Offset(0);
         await Key("PageDown");
         Offset(half);
         await Key("PageUp");
         Offset(0);
-        await Key("DownArrow", alt: true);
+        await Key("DownArrow");
         Offset(1);
         await Key("End", ctrl: true);
         Offset(int.MaxValue);
 
         Assert.Equal("unfinished draft", composer.Buffer.Text);
-        await Key("ArrowUp");
+        await Key("ArrowUp", alt: true);
         Assert.Equal("/help", composer.Buffer.Text);
-        await Key("ArrowDown");
+        await Key("ArrowDown", alt: true);
         Assert.Equal("unfinished draft", composer.Buffer.Text);
         Offset(int.MaxValue);
     }

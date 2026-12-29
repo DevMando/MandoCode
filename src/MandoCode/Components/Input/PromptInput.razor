@@ -295,10 +295,21 @@
         }
         if (AgentKeyboardRouter.TryHandleGlobal(Pane, key)) return true;
         if (_pastingImage) return true;
-        // Route transcript shortcuts before the editor, history and suggestion pickers.
+        // History is explicit, even when the draft wraps or has suggestions.
+        if (ChatFeaturesEnabled && ModelPicker is null && !_emojiOpen &&
+            key.AltKey && !key.CtrlKey && !key.ShiftKey && !key.MetaKey &&
+            key.Key is "ArrowUp" or "UpArrow" or "ArrowDown" or "DownArrow")
+        {
+            var direction = key.Key is "ArrowUp" or "UpArrow" ? -1 : 1;
+            if (!Disabled && _composer.RecallHistory(direction))
+            {
+                _cursorNavigation.Reset();
+                StateHasChanged();
+            }
+            return true;
+        }
         var scrollShortcut = key.Key switch
         {
-            "ArrowUp" or "UpArrow" or "ArrowDown" or "DownArrow" => key.AltKey && !key.CtrlKey,
             "Home" or "End" => key.CtrlKey && !key.AltKey,
             "PageUp" or "PageDown" => !key.CtrlKey && !key.AltKey,
             _ => false
@@ -363,9 +374,7 @@
             }
             else if (!key.ShiftKey)
             {
-                // At the first or last row the arrows walk history; with none yet, they scroll.
-                if (Disabled || !_composer.HasHistory) await OnScroll.InvokeAsync(key.Key);
-                else if (_composer.RecallHistory(direction)) { _cursorNavigation.Reset(); StateHasChanged(); }
+                await OnScroll.InvokeAsync(key.Key);
             }
             return true;
         }
