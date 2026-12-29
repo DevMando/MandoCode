@@ -80,6 +80,7 @@
               OllamaEndpoint="@Config.OllamaEndpoint"
               ConnectionChecked="@_connectionChecked"
               IsConnected="@_isConnected"
+              ConnectionDeferred="@_connectionDeferred"
               OnboardingStatus="@_onboardingStatus"
               ModelWarning="@_modelWarning"
               UpdateNotice="@_updateNotice"
@@ -176,7 +177,20 @@
                Expand="true"
                FocusOrder="0" />
 }
-@if (_showWizardSelect)
+@if (_showWizardSelect && _startupQuestionOpen)
+{
+    <RazorConsole.Components.ModalWindow IsOpened="true">
+        <Panel Title="Connect to Ollama on startup?" Border="BoxBorder.Rounded" BorderColor="@PaneColors.For(Pane, Color.DeepSkyBlue1)">
+            <Rows>
+                <Markup Content="Only native agents need Ollama. ACP agents work without it." Foreground="@PaneColors.For(Pane, Color.Grey62)" />
+                <Markup Content="You can change this later in /config." Foreground="@PaneColors.For(Pane, Color.Grey62)" />
+                <Markup Content=" " />
+                <ApprovalSelect Options="@_wizardSelectChoices" OnSubmit="HandleWizardSelectSubmit" />
+            </Rows>
+        </Panel>
+    </RazorConsole.Components.ModalWindow>
+}
+else if (_showWizardSelect)
 {
     @if (_wizardSelectTitle is not null)
     {
@@ -558,6 +572,20 @@
 
     private async Task InitializeConnectionAsync()
     {
+        var connectNow = await ResolveOllamaStartupAsync();
+        if (connectNow is null) return;
+        if (connectNow == false)
+        {
+            _connectionDeferred = true;
+            AI.DeferModelInspection = true;
+            _isConnected = false;   // also after leaving an ACP pane, which reports connected
+            _connectionChecked = true;
+            await InvokeAsync(StateHasChanged);
+            _ = CheckForUpdatesAsync();
+            return;
+        }
+        EndConnectionDeferral();
+
         // Probe with auto-heal — silently fixes a trailing slash on the configured URL
         // (the most common config-time foot-gun) before any wizard or warning fires.
         var probe = await OllamaSetupHelper.ProbeAsync(Config.OllamaEndpoint);
@@ -596,11 +624,7 @@
         _isConnected = probe.Ok;
         _connectionChecked = true;
 
-        if (_isConnected)
-        {
-            await ValidateCurrentModelAsync();
-            await InitializeMcpAsync();
-        }
+        if (_isConnected) await PrepareConnectedAgentAsync();
 
         // Re-render so the VDOM updates from /learn content to the ready state
         await InvokeAsync(StateHasChanged);
@@ -2089,11 +2113,12 @@
         AnsiConsole.WriteLine();
         var probe = await RecoverOllamaConnectionAsync();
         _isConnected = probe.Ok;
+        EndConnectionDeferral();
 
         if (probe.Ok)
         {
             AnsiConsole.MarkupLine("[green]✓ Connected to Ollama![/]");
-            await ValidateCurrentModelAsync();
+            await PrepareConnectedAgentAsync();
         }
         else
         {
@@ -2146,7 +2171,7 @@
         };
         var choice = await WizardPromptSelectCoreAsync("Configuration Options:", new[]
         {
-            "Run configuration wizard", "View current configuration", "Agent naming", "Cancel"
+            "Run configuration wizard", "View current configuration", "Connect to Ollama on startup", "Agent naming", "Cancel"
         }, silentChoice: "Cancel");
 
         switch (choice)
@@ -2187,6 +2212,14 @@
                     AnsiConsole.MarkupLine("[dim]Pull the model or run /config again to select a different one.[/]");
                     AnsiConsole.WriteLine();
                 }
+                break;
+
+            case "Connect to Ollama on startup":
+                var startupChoice = await WizardPromptSelectCoreAsync($"Connect to Ollama on startup (current: {Config.DescribeOllamaStartup()}):",
+                    new[] { "Always: check and start Ollama at startup", "When needed: connect on the first request", "Ask every time", "Cancel" }, silentChoice: "Cancel");
+                if (startupChoice != "Cancel")
+                    await HandleConfigSetCommandAsync("ollamaStartup " + (startupChoice.StartsWith("Always", StringComparison.Ordinal) ? MandoCodeConfig.OllamaStartupAlways
+                        : startupChoice.StartsWith("When", StringComparison.Ordinal) ? MandoCodeConfig.OllamaStartupWhenNeeded : MandoCodeConfig.OllamaStartupAsk));
                 break;
 
             case "Agent naming":

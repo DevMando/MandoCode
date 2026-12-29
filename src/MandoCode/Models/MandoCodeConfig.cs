@@ -487,6 +487,25 @@ public class MandoCodeConfig
     [JsonPropertyName("music")]
     public MusicConfig Music { get; set; } = new();
 
+    public const string OllamaStartupAlways = "always";
+    public const string OllamaStartupWhenNeeded = "when-needed";
+    public const string OllamaStartupAsk = "ask";
+
+    /// <summary>
+    /// Whether startup connects to Ollama: "always", "when-needed" or "ask".
+    /// Null until the user has answered the question once.
+    /// </summary>
+    [JsonPropertyName("ollamaStartup")]
+    public string? OllamaStartup { get; set; }
+
+    public string DescribeOllamaStartup() => OllamaStartup switch
+    {
+        OllamaStartupAlways => "Always",
+        OllamaStartupWhenNeeded => "When needed",
+        OllamaStartupAsk => "Ask every time",
+        _ => "Not chosen yet"
+    };
+
     /// <summary>
     /// True once the user has completed (or explicitly skipped) the first-run onboarding
     /// wizard. Stops the wizard from auto-launching on every cold start once the user has
@@ -786,6 +805,7 @@ public class MandoCodeConfig
     {
         Console.WriteLine("Current Configuration:");
         Console.WriteLine($"  Ollama Endpoint: {OllamaEndpoint}");
+        Console.WriteLine($"  Connect to Ollama on startup: {DescribeOllamaStartup()}");
         var modelBase = GetEffectiveModelName().Split(':')[0];
         var modelLink = FileLinkHelper.Hyperlink($"https://ollama.com/library/{modelBase}", GetEffectiveModelName());
         Console.WriteLine($"  Model Name: {modelLink}");

@@ -15,7 +15,7 @@
     {
         <Markup Content="🔄 Connecting to Ollama..." />
     }
-    else if (!IsConnected)
+    else if (!IsConnected && !ConnectionDeferred)
     {
         <Rows>
             <Markup Content="@($"Couldn't reach Ollama at {OllamaEndpoint}")" Foreground="@PaneColors.For(Pane, Color.Yellow)" />
@@ -51,6 +51,10 @@
         {
             <Markup Content="😎 Vision supported" Foreground="@PaneColors.For(Pane, Color.Grey)" />
         }
+        @if (ConnectionDeferred)
+        {
+            <Markup Content="○ Ollama not checked — connects on your first request" Foreground="@PaneColors.For(Pane, Color.Grey)" />
+        }
         <Markup Content="✅ MandoCode is ready!" />
     }
 </Rows>
@@ -63,6 +67,7 @@
     [Parameter] public string OllamaEndpoint { get; set; } = "";
     [Parameter] public bool ConnectionChecked { get; set; }
     [Parameter] public bool IsConnected { get; set; }
+    [Parameter] public bool ConnectionDeferred { get; set; }
     [Parameter] public string OnboardingStatus { get; set; } = "";
     [Parameter] public string? ModelWarning { get; set; }
 

@@ -179,6 +179,8 @@ public partial class App
             return;
         }
 
+        if (!await ConnectIfDeferredAsync()) return;
+
         TuiConsole.MarkupLine(
             $"[green]Resuming:[/] {Spectre.Console.Markup.Escape(saved.Goal)} " +
             $"[dim]({outstanding} step(s) left)[/]");
@@ -233,6 +235,7 @@ public partial class App
     private async Task ForcePlanAsync(string planningRequest, string originalRequest)
     {
         _lastRequestError = null;
+        if (!await ConnectIfDeferredAsync()) return;
         using var response = TrackResponse();
         _requestCts = new CancellationTokenSource();
         StartCancelKeyListener();

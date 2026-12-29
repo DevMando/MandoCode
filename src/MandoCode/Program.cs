@@ -297,6 +297,7 @@ class Program
         services.AddSingleton<WorkspaceRegistry>();
         services.AddSingleton<AgentArchiveStore>();
         services.AddSingleton<OllamaConnectionRecovery>();
+        services.AddSingleton<OllamaStartupGate>();
         services.Insert(0, ServiceDescriptor.Singleton<ITranslationMiddleware, WorkspaceVisibilityTranslator>());
         services.Insert(1, ServiceDescriptor.Singleton<ITranslationMiddleware>(provider => new TranscriptEntryTranslator(new TuiSession(), provider.GetRequiredService<AgentWorkspace>(), provider.GetRequiredService<WorkspaceRegistry>())));
         services.Insert(2, ServiceDescriptor.Singleton<ITranslationMiddleware, AnimationFrameTranslator>());
