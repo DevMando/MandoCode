@@ -364,6 +364,8 @@ Type `/` to see the autocomplete dropdown, or `!` to run a shell command.
 
 ### Music
 
+Playback uses Windows MCI, macOS AVAudioPlayer or Linux GStreamer 1.0. Linux needs the playback, MP3 decoder and audio output plugins (on Ubuntu, install `gstreamer1.0-plugins-base`, `gstreamer1.0-plugins-good` and an output such as `gstreamer1.0-pulseaudio`). Bundled tracks use temporary MP3 files during playback. Local tracks play directly from `~/.mandocode/music/<genre>/`.
+
 | Command | What it does |
 |---------|--------------|
 | `/music` | Start playing music |
@@ -1065,7 +1067,6 @@ See the [component guide](src/MandoCode/Components/README.md), [pane architectur
 | [ModelContextProtocol](https://github.com/modelcontextprotocol/csharp-sdk) 2.2.0 | Native MCP integrations and the ACP collaboration bridge |
 | [RazorConsole.Core](https://github.com/RazorConsole/RazorConsole) 0.7.0 | Terminal UI with Razor components |
 | [Markdig](https://github.com/xoofx/markdig) 1.5.1 | Markdown parsing |
-| [NAudio](https://github.com/naudio/NAudio) 2.2.1 | Audio playback |
 | [HtmlAgilityPack](https://html-agility-pack.net/) 1.12.4 | HTML parsing for web search |
 | [FileSystemGlobbing](https://www.nuget.org/packages/Microsoft.Extensions.FileSystemGlobbing) 10.0.14 | Glob pattern matching |
 | [YamlDotNet](https://github.com/aaubry/YamlDotNet) 18.1.0 | Skill/config YAML parsing |

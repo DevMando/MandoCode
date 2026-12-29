@@ -1,0 +1,56 @@
+name: Native audio smoke
+on:
+  pull_request:
+    paths:
+      - 'src/MandoCode/Services/Music/**'
+      - 'tests/AudioSmoke/**'
+      - '.github/workflows/audio-smoke.yml'
+permissions:
+  contents: read
+jobs:
+  audio:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, rid: linux-x64 }
+          - { os: windows-latest, rid: win-x64 }
+          - { os: macos-latest, rid: osx-arm64 }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+      - name: Publish playback code with Native AOT
+        run: dotnet publish tests/AudioSmoke/AudioSmoke.csproj -c Release -r ${{ matrix.rid }} -o artifacts/audio
+      - name: Exercise MP3 playback on a virtual Linux output
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg pulseaudio pulseaudio-utils gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-pulseaudio
+          pulseaudio --start --exit-idle-time=-1
+          pactl load-module module-null-sink sink_name=audio_test
+          pactl set-default-sink audio_test
+          ffmpeg -loglevel error -f lavfi -i sine=duration=2 "artifacts/test clip.mp3"
+          # A decoder can reach EOS even if GStreamer falls back to a silent sink.
+          parec --device=audio_test.monitor --raw --format=s16le --channels=1 --rate=44100 --latency-msec=20 > artifacts/output.pcm &
+          monitor=$!
+          trap 'kill "$monitor" 2>/dev/null || true' EXIT
+          artifacts/audio/AudioSmoke "artifacts/test clip.mp3"
+          kill "$monitor"
+          wait "$monitor" || true
+          trap - EXIT
+          python3 - <<'PY'
+          from array import array
+          from pathlib import Path
+          samples = array("h", Path("artifacts/output.pcm").read_bytes())
+          # Ignore dithering and startup clicks. Expect at least 100 ms of signal.
+          active = sum(abs(sample) > 16 for sample in samples)
+          if active < 4410:
+              raise SystemExit(f"Expected audio on PulseAudio monitor, got {active} active samples")
+          print(f"Verified {active} non-silent samples on PulseAudio monitor.")
+          PY
