@@ -57,7 +57,7 @@
          (ASP.NET Core DoS, fixed in 10.0.16). NuGet audit + TreatWarningsAsErrors fails restore
          (NU1903) without this. Drop the pin once RazorConsole depends on >= 10.0.16. -->
     <PackageReference Include="Microsoft.Extensions.Validation" Version="10.0.16" />
-    <PackageReference Include="YamlDotNet" Version="18.1.0" />
+    <PackageReference Include="YamlDotNet" Version="18.1.2" />
   </ItemGroup>
 
   <ItemGroup>
