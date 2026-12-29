@@ -285,8 +285,10 @@ Some management shortcuts apply to native agents only. ACP panes show the comman
 | **Alt+V** | Attach a clipboard image (Windows, vision-capable models) |
 | **Tab** in the `@` picker | Switch between Files and Agents |
 | **Up / Down** on the first or last line of the prompt | Recall this agent's earlier prompts and commands, then return to your draft |
-| **Page Up / Page Down** | Scroll the conversation from the prompt |
-| **Ctrl+End** | Return to the latest conversation output |
+| **Alt+Up / Alt+Down** | Scroll the conversation up or down one line without changing your draft |
+| **Page Up / Page Down** | Scroll up or down half a page |
+| **Ctrl+Home / Ctrl+End** | Jump to the beginning or return to the latest output and follow new messages |
+| **Mouse wheel** | Scroll over the conversation or prompt |
 
 MandoCode notifies you through the terminal when a tool, command, MCP or plan approval is waiting, and when a response that took over 30 seconds finishes. WezTerm, iTerm2, Ghostty and kitty receive an `OSC 9` notification; other terminals get a bell. Turn it off with `/config set notifications false`.
 

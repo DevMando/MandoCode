@@ -4,6 +4,7 @@ using MandoCode.Models;
 using MandoCode.Services;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Rendering;
+using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.DependencyInjection;
 using RazorConsole.Core;
 using RazorConsole.Core.Input;
@@ -75,7 +76,7 @@ public sealed class LiveTranscriptTests
         }
     }
     [Fact]
-    public async Task WheelOverPromptAndTranscriptScrollOnceWithoutRecallingHistory()
+    public async Task ConversationShortcutsAndWheelScrollWithoutChangingPromptHistory()
     {
         var registrations = new ServiceCollection().AddLogging();
         registrations.AddRazorConsoleServices();
@@ -94,18 +95,11 @@ public sealed class LiveTranscriptTests
         input.SubmitInput("/help");
         input.BeginNewInput();
         Assert.True(input.HasHistory);
-        PromptInput prompt = null!;
-        RenderFragment footer = builder =>
-        {
-            builder.OpenComponent<PromptInput>(0);
-            builder.AddAttribute(1, "InitialValue", "unfinished draft");
-            builder.AddComponentReferenceCapture(2, value => prompt = (PromptInput)value);
-            builder.CloseComponent();
-        };
+        ChatHost chat = null!;
         var renderer = services.GetRequiredService(assembly.GetType("RazorConsole.Core.Rendering.ConsoleRenderer", true)!);
         var mount = renderer.GetType().GetMethods().Single(m => m.Name == "MountComponentAsync" && m.IsGenericMethodDefinition);
-        var parameters = ParameterView.FromDictionary(new Dictionary<string, object?> { ["Footer"] = footer });
-        await (Task)mount.MakeGenericMethod(typeof(ChatShell)).Invoke(renderer, [parameters, CancellationToken.None])!;
+        var parameters = ParameterView.FromDictionary(new Dictionary<string, object?> { ["Ready"] = (Action<ChatHost>)(value => chat = value) });
+        await (Task)mount.MakeGenericMethod(typeof(ChatHost)).Invoke(renderer, [parameters, CancellationToken.None])!;
         var mouse = services.GetRequiredService(assembly.GetType("RazorConsole.Core.Input.MouseEventManager", true)!);
         var refresh = renderer.GetType().GetMethod("RefreshSnapshot", BindingFlags.Instance | BindingFlags.NonPublic)!;
         VNode Transcript() => Flatten(WidgetRendererHarness.Root(refresh.Invoke(renderer, null)!))
@@ -124,9 +118,66 @@ public sealed class LiveTranscriptTests
         Assert.Equal((maximum - 3).ToString(), Transcript().Attributes["data-offset"]);
         await Wheel(22, 3);
         Assert.Equal(int.MaxValue.ToString(), Transcript().Attributes["data-offset"]);
-        var composer = (PromptComposerState)typeof(PromptInput).GetField("_composer", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(prompt)!;
+
+        var dispatcher = (Dispatcher)renderer.GetType().GetProperty("Dispatcher")!.GetValue(renderer)!;
+        const BindingFlags flags = BindingFlags.NonPublic | BindingFlags.Instance;
+        var preview = typeof(PromptInput).GetMethod("PreviewKey", flags)!;
+        var composer = (PromptComposerState)typeof(PromptInput).GetField("_composer", flags)!.GetValue(chat.Prompt)!;
+        Task Key(string key, bool alt = false, bool ctrl = false) => dispatcher.InvokeAsync(async () =>
+        {
+            var args = new KeyboardEventArgs { Key = key, AltKey = alt, CtrlKey = ctrl };
+            Assert.True(await (Task<bool>)preview.Invoke(chat.Prompt, [args])!);
+        });
+        void Offset(int expected) => Assert.Equal(expected.ToString(), Transcript().Attributes["data-offset"]);
+        var layout = services.GetRequiredService<IVNodeLayoutAccessor>().GetLayoutByVNodeIdOrDefault(viewport.ID);
+        var half = layout?.Height / 2 ?? 0;
+        Assert.InRange(half, 1, 11);
+
+        await Key("ArrowUp", alt: true);
+        Offset(maximum - 1);
+        await Key("ArrowDown", alt: true);
+        Offset(int.MaxValue);
+        await Key("Home", ctrl: true);
+        Offset(0);
+        await Key("UpArrow", alt: true);
+        Offset(0);
+        await Key("PageDown");
+        Offset(half);
+        await Key("PageUp");
+        Offset(0);
+        await Key("DownArrow", alt: true);
+        Offset(1);
+        await Key("End", ctrl: true);
+        Offset(int.MaxValue);
+
         Assert.Equal("unfinished draft", composer.Buffer.Text);
-        Assert.Equal("/help", input.RecallHistory(-1, composer.Buffer.Text));
+        await Key("ArrowUp");
+        Assert.Equal("/help", composer.Buffer.Text);
+        await Key("ArrowDown");
+        Assert.Equal("unfinished draft", composer.Buffer.Text);
+        Offset(int.MaxValue);
+    }
+
+    public sealed class ChatHost : ComponentBase
+    {
+        [Parameter] public Action<ChatHost> Ready { get; set; } = default!;
+        private ChatShell _shell = default!;
+        public PromptInput Prompt { get; private set; } = default!;
+        protected override void OnInitialized() => Ready(this);
+        protected override void BuildRenderTree(RenderTreeBuilder builder)
+        {
+            builder.OpenComponent<ChatShell>(0);
+            builder.AddAttribute(1, "Footer", (RenderFragment)(footer =>
+            {
+                footer.OpenComponent<PromptInput>(0);
+                footer.AddAttribute(1, "InitialValue", "unfinished draft");
+                footer.AddAttribute(2, "OnScroll", EventCallback.Factory.Create<string>(this, key => _shell.Scroll(key)));
+                footer.AddComponentReferenceCapture(3, value => Prompt = (PromptInput)value);
+                footer.CloseComponent();
+            }));
+            builder.AddComponentReferenceCapture(2, value => _shell = (ChatShell)value);
+            builder.CloseComponent();
+        }
     }
 
     public sealed class Host : ComponentBase

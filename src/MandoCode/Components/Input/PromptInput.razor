@@ -295,6 +295,19 @@
         }
         if (AgentKeyboardRouter.TryHandleGlobal(Pane, key)) return true;
         if (_pastingImage) return true;
+        // Route transcript shortcuts before the editor, history and suggestion pickers.
+        var scrollShortcut = key.Key switch
+        {
+            "ArrowUp" or "UpArrow" or "ArrowDown" or "DownArrow" => key.AltKey && !key.CtrlKey,
+            "Home" or "End" => key.CtrlKey && !key.AltKey,
+            "PageUp" or "PageDown" => !key.CtrlKey && !key.AltKey,
+            _ => false
+        };
+        if (scrollShortcut && !key.ShiftKey && !key.MetaKey && ChatFeaturesEnabled && OnScroll.HasDelegate)
+        {
+            await OnScroll.InvokeAsync(key.Key);
+            return true;
+        }
         if (!Disabled && ModelPicker is null && _pasteGuard.IsPasteKey(key))
         {
             _composer.Buffer.Insert(key.Key is "Enter" or "Return" ? "\n" : key.Key == "Tab" ? "\t" : key.Key);
@@ -326,11 +339,6 @@
         if (Pane is not null && !Pane.Active) return true;
         if (Pane is not null) Pane.FocusKey = _hook;
         ExplorerFocus?.SetPromptFocused(true);
-        if (key.Key is "PageUp" or "PageDown" || (key.CtrlKey && key.Key == "End"))
-        {
-            await OnScroll.InvokeAsync(key.Key);
-            return true;
-        }
         if (ModelPicker is { } picker)
         {
             switch (key.Key)
