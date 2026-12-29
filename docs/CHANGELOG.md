@@ -4,6 +4,7 @@ All notable changes to MandoCode will be documented in this file.
 
 ## Unreleased
 
+- Press Esc to deny a file write, deletion, command or MCP tool. Typing while an approval is open now moves the selection off Approve, to new instructions where offered and otherwise to Deny, so Enter after a typed message no longer approves it.
 - Keep the model chosen in guided setup after a restart. Setup now saves it as the default for new agents, as its last screen says; before, the next launch went back to the built-in cloud model. If your header shows a model you did not choose, pick yours once with `/model`.
 - Scroll the conversation one line with Up/Down at the edge of the prompt, half a page with Page Up/Down, or use the mouse wheel over the chat or prompt. Ctrl+Home jumps to the beginning and Ctrl+End resumes following new output. Your draft stays in place.
 - Play bundled and personal MP3s with `/music` on Linux and macOS using the same controls as Windows. Linux requires GStreamer 1.0 with playback, MP3 decoding, and audio output plugins. The player no longer depends on NAudio.

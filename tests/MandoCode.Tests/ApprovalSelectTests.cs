@@ -75,6 +75,46 @@ public class ApprovalSelectTests
         });
     }
 
+    [Theory]
+    [InlineData("n")]
+    [InlineData(" ")]
+    [InlineData("н")]
+    public async Task TypingAMessage_ThenEnter_DoesNotApprove(string typed)
+    {
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddRazorConsoleServices();
+        using var provider = services.BuildServiceProvider();
+        await using var renderer = new HtmlRenderer(provider, provider.GetRequiredService<ILoggerFactory>());
+        var options = new[]
+        {
+            new ApprovalSelect.Option("Approve", Color.Green),
+            new ApprovalSelect.Option("Deny", Color.Yellow),
+            new ApprovalSelect.Option("Provide instructions", Color.Yellow)
+        };
+        var submitted = new List<string>();
+        ApprovalSelect menu = default!;
+        await renderer.Dispatcher.InvokeAsync(async () =>
+        {
+            RenderFragment fragment = b =>
+            {
+                b.OpenComponent<ApprovalSelect>(0);
+                b.AddAttribute(1, "Options", options);
+                b.AddAttribute(2, "TypingIndex", 2);
+                b.AddAttribute(3, "OnSubmit", EventCallback.Factory.Create<string>(this, submitted.Add));
+                b.AddComponentReferenceCapture(4, instance => menu = (ApprovalSelect)instance);
+                b.CloseComponent();
+            };
+            await renderer.RenderComponentAsync<FragmentHost>(ParameterView.FromDictionary(
+                new Dictionary<string, object?> { ["ChildContent"] = fragment }));
+            var handler = typeof(ApprovalSelect).GetMethod("HandleKeyDown", BindingFlags.Instance | BindingFlags.NonPublic)!;
+            async Task Key(string key) => await (Task)handler.Invoke(menu, new object[] { new KeyboardEventArgs { Key = key } })!;
+            await Key(typed);
+            await Key("Enter");
+        });
+        Assert.Equal(new[] { "Provide instructions" }, submitted);
+    }
+
     public sealed class FragmentHost : ComponentBase
     {
         [Parameter] public RenderFragment? ChildContent { get; set; }

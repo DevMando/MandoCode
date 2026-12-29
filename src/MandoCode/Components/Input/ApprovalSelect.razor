@@ -46,6 +46,10 @@
     /// <summary>The entry the cursor starts on for a new set of options (0 = the first).</summary>
     [Parameter] public int InitialIndex { get; set; }
 
+    /// <summary>A printable key moves the cursor here. The user is typing a message, not answering,
+    /// so the Enter that ends it must not pick an approving entry.</summary>
+    [Parameter] public int? TypingIndex { get; set; }
+
     /// <summary>Escape. Only menus whose owner handles it get it; others ignore the key.</summary>
     [Parameter] public EventCallback OnCancel { get; set; }
 
@@ -105,6 +109,10 @@
         key.Equals("Enter", StringComparison.OrdinalIgnoreCase) ||
         key.Equals("Return", StringComparison.OrdinalIgnoreCase);
 
+    // Printable keys arrive as the typed character; named keys ("Enter", "Tab") are longer.
+    private static bool IsTyping(KeyboardEventArgs e) =>
+        e.Key.Length == 1 && !char.IsControl(e.Key[0]) && !e.CtrlKey && !e.AltKey;
+
     private static ScrollKey? AsScrollKey(string key) => key switch
     {
         _ when key.Equals("PageUp", StringComparison.OrdinalIgnoreCase) => ScrollKey.PageUp,
@@ -131,6 +139,13 @@
         }
 
         if (Options.Count == 0) return;
+
+        if (TypingIndex is { } safe && safe >= 0 && safe < Options.Count && IsTyping(e))
+        {
+            _focusedIndex = safe;
+            StateHasChanged();
+            return;
+        }
 
         if (IsUp(e.Key))
         {

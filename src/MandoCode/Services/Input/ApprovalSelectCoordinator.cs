@@ -56,12 +56,17 @@ public sealed class ApprovalSelectCoordinator
     /// </summary>
     public bool CancelOnEscape { get; private set; }
 
+    /// <summary>Where typing moves the cursor, so that Enter after a typed message cannot approve.
+    /// Null for menus that approve nothing.</summary>
+    public int? TypingIndex { get; private set; }
+
     /// <summary>The entry the cursor starts on (a menu that shows a current value starts on it).</summary>
     public int InitialIndex { get; private set; }
 
     /// <param name="cancelOnEscape">When true, Escape closes the menu and the awaiter gets <see cref="Cancelled"/>.</param>
     /// <param name="initialIndex">The entry the cursor starts on; out-of-range values fall back to the first entry.</param>
     /// <param name="attention">Notification text for a request the user did not start, such as a tool approval.</param>
+    /// <param name="typingIndex">A non-approving entry the cursor moves to when the user starts typing.</param>
     public Task<string> RequestAsync(
         IReadOnlyList<Option> options,
         IReadOnlyList<PreviewLine>? preview = null,
@@ -69,7 +74,8 @@ public sealed class ApprovalSelectCoordinator
         bool cancelOnEscape = false,
         int initialIndex = 0,
         Acp.AcpSessionPickerState? sessionPicker = null,
-        string? attention = null)
+        string? attention = null,
+        int? typingIndex = null)
     {
         TaskCompletionSource<string> tcs;
         lock (_gate)
@@ -88,6 +94,7 @@ public sealed class ApprovalSelectCoordinator
             CancelOnEscape = cancelOnEscape;
             InitialIndex = initialIndex >= 0 && initialIndex < options.Count ? initialIndex : 0;
             Attention = attention;
+            TypingIndex = typingIndex;
             IsActive = true;
         }
 
@@ -110,6 +117,7 @@ public sealed class ApprovalSelectCoordinator
             CancelOnEscape = false;
             InitialIndex = 0;
             Attention = null;
+            TypingIndex = null;
         }
 
         StateChanged?.Invoke();

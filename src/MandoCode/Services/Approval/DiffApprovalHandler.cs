@@ -123,7 +123,7 @@ public class DiffApprovalHandler
 
         // Title is rendered imperatively to scrollback — ApprovalSelect holds only the
         // option rows (see ApprovalSelect.razor).
-        AnsiConsole.MarkupLine("[deepskyblue1]Apply these changes?[/]");
+        AnsiConsole.MarkupLine("[deepskyblue1]Apply these changes?[/] [dim](Esc to deny)[/]");
 
         // Single suppression scope spans BOTH prompts and the if/else dispatch. Suppress()
         // is still required even though the menu is now VDOM: it stops App's background
@@ -135,7 +135,8 @@ public class DiffApprovalHandler
             var approvalChoice = await _approvalSelect.RequestAsync(choices,
                 scrollDiff ? BuildDiffPreview(displayLines) : null,
                 scrollDiff ? $"Diff: {relativePath}" : null,
-                attention: "approval needed for a file change");
+                attention: "approval needed for a file change",
+                cancelOnEscape: true, typingIndex: TypingIndex(choices));
 
             if (approvalChoice == ApproveLabel)
             {
@@ -157,7 +158,7 @@ public class DiffApprovalHandler
                 }
                 result = new DiffApprovalResult { Response = DiffApprovalResponse.ApprovedNoAskAgain };
             }
-            else if (approvalChoice == DenyLabel)
+            else if (approvalChoice is DenyLabel or ApprovalSelectCoordinator.Cancelled)
             {
                 AnsiConsole.MarkupLine("[red]Changes denied.[/]");
                 result = new DiffApprovalResult { Response = DiffApprovalResponse.Denied };
@@ -185,6 +186,13 @@ public class DiffApprovalHandler
         _spinner.Start();
 
         return result;
+    }
+
+    /// <summary>Typing opens the way to say something: new instructions where offered, otherwise Deny.</summary>
+    private static int TypingIndex(List<ApprovalSelectCoordinator.Option> choices)
+    {
+        var instructions = choices.FindIndex(c => c.Text == ProvideInstructionsLabel);
+        return instructions >= 0 ? instructions : choices.FindIndex(c => c.Text == DenyLabel);
     }
 
     public async Task<DiffApprovalResult> HandleCommandApproval(string command)
@@ -224,12 +232,13 @@ public class DiffApprovalHandler
 
         // Title to scrollback; the VDOM menu holds only the option rows. Suppress() still
         // gates App's Escape listener so it can't steal keys from the keyboard pump.
-        AnsiConsole.MarkupLine("[deepskyblue1]Run this command?[/]");
+        AnsiConsole.MarkupLine("[deepskyblue1]Run this command?[/] [dim](Esc to deny)[/]");
 
         DiffApprovalResult result;
         using (_keyCoordinator.Suppress())
         {
-            var approvalChoice = await _approvalSelect.RequestAsync(cmdChoices, attention: "approval needed for a command");
+            var approvalChoice = await _approvalSelect.RequestAsync(cmdChoices, attention: "approval needed for a command",
+                cancelOnEscape: true, typingIndex: TypingIndex(cmdChoices));
 
             if (approvalChoice == ApproveLabel)
             {
@@ -243,7 +252,7 @@ public class DiffApprovalHandler
                 AnsiConsole.MarkupLine("[dim]All future writes, deletions, and commands will be auto-approved for this session.[/]");
                 result = new DiffApprovalResult { Response = DiffApprovalResponse.ApprovedNoAskAgain };
             }
-            else if (approvalChoice == DenyLabel)
+            else if (approvalChoice is DenyLabel or ApprovalSelectCoordinator.Cancelled)
             {
                 AnsiConsole.MarkupLine("[red]Command denied.[/]");
                 result = new DiffApprovalResult { Response = DiffApprovalResponse.Denied };
@@ -361,14 +370,15 @@ public class DiffApprovalHandler
 
         // Title to scrollback; the VDOM menu holds only the option rows. Suppress() still
         // gates App's Escape listener so it can't steal keys from the keyboard pump.
-        AnsiConsole.MarkupLine("[deepskyblue1]Delete this file?[/]");
+        AnsiConsole.MarkupLine("[deepskyblue1]Delete this file?[/] [dim](Esc to deny)[/]");
 
         DiffApprovalResult result;
         using (_keyCoordinator.Suppress())
         {
             var approvalChoice = await _approvalSelect.RequestAsync(delChoices,
                 deletePreview, deletePreview != null ? $"Delete: {relativePath}" : null,
-                attention: "approval needed to delete a file");
+                attention: "approval needed to delete a file",
+                cancelOnEscape: true, typingIndex: TypingIndex(delChoices));
 
             if (approvalChoice == ApproveDeletionLabel)
             {
@@ -382,7 +392,7 @@ public class DiffApprovalHandler
                 AnsiConsole.MarkupLine("[dim]All future writes and deletions will be auto-approved for this session.[/]");
                 result = new DiffApprovalResult { Response = DiffApprovalResponse.ApprovedNoAskAgain };
             }
-            else if (approvalChoice == DenyLabel)
+            else if (approvalChoice is DenyLabel or ApprovalSelectCoordinator.Cancelled)
             {
                 AnsiConsole.MarkupLine("[red]Deletion denied.[/]");
                 result = new DiffApprovalResult { Response = DiffApprovalResponse.Denied };
@@ -539,12 +549,13 @@ public class DiffApprovalHandler
 
         // Title to scrollback; the VDOM menu holds only the option rows. Suppress() still
         // gates App's Escape listener so it can't steal keys from the keyboard pump.
-        AnsiConsole.MarkupLine("[deepskyblue1]Run this MCP tool?[/]");
+        AnsiConsole.MarkupLine("[deepskyblue1]Run this MCP tool?[/] [dim](Esc to deny)[/]");
 
         string choice;
         using (_keyCoordinator.Suppress())
         {
-            choice = await _approvalSelect.RequestAsync(mcpChoices, attention: "approval needed for an MCP tool");
+            choice = await _approvalSelect.RequestAsync(mcpChoices, attention: "approval needed for an MCP tool",
+                cancelOnEscape: true, typingIndex: TypingIndex(mcpChoices));
         }
 
         DiffApprovalResult result;

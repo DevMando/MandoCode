@@ -44,6 +44,7 @@ public static class Keybindings
         new("Conversation", "Mouse wheel", "Scroll over the conversation or prompt"),
         new("Conversation", "Escape / Ctrl+C", "Cancel an active response"),
         new("Menus and input", "Up / Down Arrow Keys", "Move through picker or menu options"),
+        new("Menus and input", "Escape", "Deny a tool approval"),
         new("Menus and input", "Alt+V", "Paste a clipboard image into the chat prompt (Windows)"),
         new("Menus and input", "Enter", "Select an option or submit input"),
         new("Menus and input", "Tab / Enter", "Accept a command/file suggestion or select a model"),
