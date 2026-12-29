@@ -270,6 +270,8 @@ else
         if (wheel.DeltaY != 0) _conversation?.ScrollBy(Math.Sign(wheel.DeltaY) * 3);
     }
     public void Scroll(string key) => _conversation?.Scroll(key);
+    public void PinNextOutput() => _conversation?.PinNextOutput();
+    public void Unpin() => _conversation?.Unpin();
     private TuiSnapshot _state = new(Array.Empty<TuiEntry>(), false, "", "");
     private readonly CancellationTokenSource _shutdown = new();
     protected override void OnInitialized()

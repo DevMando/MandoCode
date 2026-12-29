@@ -1549,6 +1549,7 @@
         if (_isProcessing || _inputTcs is null || _inputTcs.Task.IsCompleted) return;
         if (!string.IsNullOrWhiteSpace(input)) (Pane?.Session ?? TuiConsole.Current)?.AppendUserPrompt(input, Pane is null ? null : new CliAgentDirectory(Pane).All.Select(p => p.Name));
         _isProcessing = true;
+        _chatShell?.Unpin();
         _inputTcs.TrySetResult(input);
     }
 

@@ -75,6 +75,47 @@ public sealed class LiveTranscriptTests
             if (group.Expanded) Assert.Contains("Unique weather request", writer.ToString());
         }
     }
+    [Theory]
+    [InlineData(2)]
+    [InlineData(60)]
+    public async Task PinnedOutputIsShownFromItsBeginningUntilUnpinned(int earlierLines)
+    {
+        var registrations = new ServiceCollection().AddLogging();
+        registrations.AddRazorConsoleServices();
+        registrations.Configure<ConsoleAppOptions>(o => o.RenderingPipeline = RazorConsoleRenderingPipeline.WidgetLayout);
+        Program.RegisterAgentServices(registrations, new MandoCodeConfig { AllowPersistence = false }, Path.GetTempPath());
+        var assembly = typeof(TerminalMouseEvent).Assembly;
+        var monitor = assembly.GetType("RazorConsole.Core.Rendering.TerminalMonitor", true)!;
+        registrations.AddSingleton(monitor, Activator.CreateInstance(monitor, BindingFlags.Instance | BindingFlags.NonPublic,
+            null, [100, 24], null)!);
+        await using var services = registrations.BuildServiceProvider();
+        var session = services.GetRequiredService<TuiSession>();
+        for (var line = 0; line < earlierLines; line++) session.Append(new Spectre.Console.Text($"Earlier line {line}."));
+        ChatHost chat = null!;
+        var renderer = services.GetRequiredService(assembly.GetType("RazorConsole.Core.Rendering.ConsoleRenderer", true)!);
+        var mount = renderer.GetType().GetMethods().Single(m => m.Name == "MountComponentAsync" && m.IsGenericMethodDefinition);
+        var parameters = ParameterView.FromDictionary(new Dictionary<string, object?> { ["Ready"] = (Action<ChatHost>)(value => chat = value) });
+        await (Task)mount.MakeGenericMethod(typeof(ChatHost)).Invoke(renderer, [parameters, CancellationToken.None])!;
+        var refresh = renderer.GetType().GetMethod("RefreshSnapshot", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        var dispatcher = (Dispatcher)renderer.GetType().GetProperty("Dispatcher")!.GetValue(renderer)!;
+        VNode Transcript() => Flatten(WidgetRendererHarness.Root(refresh.Invoke(renderer, null)!))
+            .Single(n => n.Attributes.ContainsKey("data-scroll-id"));
+        int Maximum() => services.GetRequiredService<ScrollableLayoutCoordinator>().GetMaxOffset(Transcript().Attributes["data-scroll-id"]);
+        Maximum();
+        var shell = (ChatShell)typeof(ChatHost).GetField("_shell", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(chat)!;
+        await dispatcher.InvokeAsync(shell.PinNextOutput);
+        for (var line = 0; line < 80; line++) session.Append(new Spectre.Console.Text($"Help line {line}."));
+        await Task.Delay(400);
+
+        var offset = int.Parse(Transcript().Attributes["data-offset"]!);
+        // The view starts at the end of the earlier lines: the first help line, not the last.
+        Assert.Equal(earlierLines, offset);
+        Assert.True(Maximum() > offset);
+
+        await dispatcher.InvokeAsync(shell.Unpin);
+        Assert.Equal(int.MaxValue.ToString(), Transcript().Attributes["data-offset"]);
+    }
+
     [Fact]
     public async Task ConversationShortcutsAndWheelScrollWithoutChangingPromptHistory()
     {

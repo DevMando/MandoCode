@@ -20,6 +20,7 @@
     private readonly string _scrollId = Guid.NewGuid().ToString("N");
     private int _offset;
     private bool _following = true;
+    private bool _pinned;
     private TuiEntry[] _visibleEntries = [];
     private IReadOnlyList<TuiEntry>? _partitionedEntries;
     private IReadOnlyDictionary<AgentExchange, TuiEntry[]> _details = new Dictionary<AgentExchange, TuiEntry[]>();
@@ -61,7 +62,7 @@
     {
         var maximum = LayoutCoordinator.GetMaxOffset(_scrollId);
         if (maximum == int.MaxValue) return;
-        var current = _following ? maximum : _offset;
+        var current = _following ? maximum : Math.Min(_offset, maximum);
         var height = Layouts.GetLayoutByHookKeyOrDefault(_scrollId)?.Height ?? Pane?.Height ?? SafeHeight;
         var page = Math.Max(1, height / 2);
         var next = key switch
@@ -85,10 +86,29 @@
     public void ScrollBy(int lines)
     {
         var maximum = LayoutCoordinator.GetMaxOffset(_scrollId);
-        if (maximum != int.MaxValue) SetOffset((_following ? maximum : _offset) + lines, maximum);
+        if (maximum != int.MaxValue) SetOffset((_following ? maximum : Math.Min(_offset, maximum)) + lines, maximum);
+    }
+    /// <summary>Call before appending a long reference: the view then starts where the new output
+    /// starts instead of following it to its end. The renderer clamps the offset if it all fits.</summary>
+    public void PinNextOutput()
+    {
+        if (Layouts.GetLayoutByHookKeyOrDefault(_focusKey)?.Height is not { } contentHeight) return;
+        _offset = contentHeight;
+        _following = false;
+        _pinned = true;
+        StateHasChanged();
+    }
+    /// <summary>Follow new output again after <see cref="PinNextOutput"/>, unless the user has scrolled since.</summary>
+    public void Unpin()
+    {
+        if (!_pinned) return;
+        _pinned = false;
+        _following = true;
+        StateHasChanged();
     }
     private void SetOffset(int offset, int maximum)
     {
+        _pinned = false;
         _offset = Math.Clamp(offset, 0, maximum);
         _following = _offset == maximum;
         StateHasChanged();
