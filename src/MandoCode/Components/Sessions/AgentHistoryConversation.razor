@@ -3,8 +3,6 @@
 @using RazorConsole.Core.Renderables
 @using RazorConsole.Core.Rendering
 @inject AgentArchiveStore Store
-@inject ScrollableLayoutCoordinator LayoutCoordinator
-@implements IDisposable
 
 <Box Width="@Width" Height="@Height" Border="BoxBorder.Rounded" Title="@(_focused ? "Conversation · focused" : "Conversation")" BorderColor="@PaneColors.For(Pane, _focused ? Color.DeepSkyBlue1 : Color.Purple)">
  <Flex Direction="FlexDirection.Column" FillWidth="true" FillHeight="true">
@@ -13,8 +11,11 @@
    <Box Height="1" FillWidth="true"><Markup Content="@Fit(agent.Name + " · " + agent.Settings.Model)" Foreground="@PaneColors.For(Pane, Color.Purple)" /></Box>
    <Box Height="1" FillWidth="true"><Markup Content="@DirectoryPathCaption.Fit(agent.ProjectRoot, Math.Max(1, Width - 4))" Foreground="@PaneColors.For(Pane, Color.Purple)" /></Box>
    <Box FillHeight="true" FillWidth="true">
-    <div data-focusable="false" @onclick="@(() => OnFocus.InvokeAsync())" @onwheel="Wheel">
-     <view-height-scrollable data-lines-to-render="0" data-offset="@(_following ? int.MaxValue : _offset)" data-scroll-id="@_scrollId">
+    <div data-focusable="false" @onclick="@(() => OnFocus.InvokeAsync())">
+     @* Each archive gets its own scroll state, so selecting another agent starts at its latest output.
+        The engine scrolls it with the mouse wheel; the keys arrive through Scroll. *@
+     <Box Overflow="RazorConsole.Core.Layout.OverflowMode.Scroll" FillWidth="true" FillHeight="true" StickToBottom="true" ScrollId="@(_scrollId + _key)"
+          Controller="@_scroll" OverscrollBehavior="RazorConsole.Core.Layout.OverscrollBehavior.Contain" Scrollbar="@NoScrollbar">
       <Rows>
        @foreach (var block in _blocks)
        {
@@ -22,7 +23,7 @@
         @if (block.SpaceAfter) { <Markup Content=" " /> }
        }
       </Rows>
-     </view-height-scrollable>
+     </Box>
     </div>
    </Box>
   }
@@ -41,16 +42,14 @@
  private ArchivedAgent? _archive;
  private string? _key;
  private readonly string _scrollId = "history-conversation-" + Guid.NewGuid().ToString("N");
- private int _offset;
- private bool _following = true;
+ private static readonly ScrollbarSettings NoScrollbar = new(visibility: ScrollbarVisibility.Never);
+ private readonly RazorConsole.Core.Layout.ScrollController _scroll = new();
  private IReadOnlyList<TuiEntry> _blocks = [];
  protected override void OnParametersSet()
  {
   if (_key == Agent?.Key) return;
   _key = Agent?.Key;
   _archive = _key is null ? null : Store.Load(_key);
-  _offset = 0; _following = true;
-  LayoutCoordinator.Remove(_scrollId);
   var session = new TuiSession();
   if (_archive is not null)
   {
@@ -63,21 +62,12 @@
  }
  public void Scroll(string key)
  {
-  var maximum = LayoutCoordinator.GetMaxOffset(_scrollId);
-  if (maximum == int.MaxValue) return;
-  var current = _following ? maximum : _offset;
+  if (!_scroll.IsAttached) return;
+  var metrics = _scroll.Metrics;
   var page = Math.Max(1, Height - 4);
-  var next = key switch { "ArrowUp" => current - 1, "ArrowDown" => current + 1,
-   "PageUp" => current - page, "PageDown" => current + page, "Home" => 0, "End" => maximum, _ => current };
-  SetOffset(next, maximum);
+  var next = key switch { "ArrowUp" => metrics.Top - 1, "ArrowDown" => metrics.Top + 1,
+   "PageUp" => metrics.Top - page, "PageDown" => metrics.Top + page, "Home" => 0, "End" => metrics.MaxTop, _ => metrics.Top };
+  if (next != metrics.Top) _ = _scroll.ScrollToAsync(next);
  }
- private void Wheel(WheelEventArgs args)
- {
-  if (Pane is not null && !Pane.Active) return;
-  var maximum = LayoutCoordinator.GetMaxOffset(_scrollId);
-  if (maximum != int.MaxValue) SetOffset((_following ? maximum : _offset) + (int)args.DeltaY, maximum);
- }
- private void SetOffset(int offset, int maximum) { _offset = Math.Clamp(offset, 0, maximum); _following = _offset == maximum; StateHasChanged(); }
  private string Fit(string text) => WorkspaceTabWindow.Fit(text, Math.Max(1, Width - 4));
- public void Dispose() => LayoutCoordinator.Remove(_scrollId);
 }

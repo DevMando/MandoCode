@@ -16,8 +16,10 @@ else
     <Flex Direction="FlexDirection.Row" FillWidth="true" FillHeight="true">
         @if (!NarrowPanel)
         {
-            @* Keep one wheel target around the viewport and prompt, outside the moving content. *@
-            <Box FillWidth="true" FillHeight="true" @onwheel="ScrollConversationWheel">
+            @* Keep one wheel target around the viewport and prompt, outside the moving content. It prevents
+               the engine's native wheel scrolling, so each tick scrolls the conversation once, by ScrollBy.
+               Box is a component, so it takes the attribute that @onwheel:preventDefault compiles to on an element. *@
+            <Box FillWidth="true" FillHeight="true" @onwheel="ScrollConversationWheel" __internal_preventDefault_onwheel="true">
                 <CascadingValue Name="AgentContentWidth" Value="@ContentWidth">
                     <Flex Direction="FlexDirection.Column" FillWidth="true" FillHeight="true">
                         <Box FillWidth="true" FillHeight="true">
