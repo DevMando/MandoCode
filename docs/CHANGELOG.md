@@ -4,6 +4,7 @@ All notable changes to MandoCode will be documented in this file.
 
 ## Unreleased
 
+- Keep the chat updating during long conversations without resizing the terminal (#174). MandoCode now uses RazorConsole 1.0, whose renderer always shows the newest screen instead of dropping an update when a paint is still in progress, and scrolls the conversation in its layout engine without re-rendering it.
 - Keep the model chosen in guided setup after a restart. Setup now saves it as the default for new agents, as its last screen says; before, the next launch went back to the built-in cloud model. If your header shows a model you did not choose, pick yours once with `/model`.
 - Press Esc to deny a file write, deletion, command or MCP tool. Typing while an approval is open now moves the selection off Approve, to new instructions where offered and otherwise to Deny, so Enter after a typed message no longer approves it.
 - Show `/help` from its first command instead of the end of the list.
