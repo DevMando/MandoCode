@@ -80,7 +80,6 @@ class Program
             // The widget canvas owns visible output; legacy output joins the transcript.
             services.Configure<ConsoleAppOptions>(options =>
             {
-                options.RenderingPipeline = RazorConsoleRenderingPipeline.WidgetLayout;
                 options.ConsoleLiveDisplayOptions.UseAlternateScreenBuffer = true;
                 options.ConsoleLiveDisplayOptions.EnableMouseEvents = true;
                 // Present a complete frame together on terminals supporting mode 2026.
@@ -297,12 +296,11 @@ class Program
         services.AddSingleton<WorkspaceRegistry>();
         services.AddSingleton<AgentArchiveStore>();
         services.AddSingleton<OllamaConnectionRecovery>();
-        services.Insert(0, ServiceDescriptor.Singleton<ITranslationMiddleware, WorkspaceVisibilityTranslator>());
-        services.Insert(1, ServiceDescriptor.Singleton<ITranslationMiddleware>(provider => new TranscriptEntryTranslator(new TuiSession(), provider.GetRequiredService<AgentWorkspace>(), provider.GetRequiredService<WorkspaceRegistry>())));
-        services.Insert(2, ServiceDescriptor.Singleton<ITranslationMiddleware, AnimationFrameTranslator>());
-
-        // Register AnsiPassthrough translator for VDOM integration
-        services.AddSingleton<ITranslationMiddleware, AnsiPassthroughTranslator>();
+        // Widget translators run in registration order, ahead of RazorConsole's built-in translation.
+        services.AddWidgetTranslator<WorkspaceVisibilityTranslator>();
+        services.AddSingleton<IWidgetTranslator>(provider => new TranscriptEntryTranslator(new TuiSession(), provider.GetRequiredService<AgentWorkspace>(), provider.GetRequiredService<WorkspaceRegistry>()));
+        services.AddWidgetTranslator<AnimationFrameTranslator>();
+        services.AddWidgetTranslator<AnsiPassthroughTranslator>();
 
     }
 

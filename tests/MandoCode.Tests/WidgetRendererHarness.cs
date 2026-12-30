@@ -15,8 +15,7 @@ internal sealed class WidgetRendererHarness : IAsyncDisposable
     private WidgetRendererHarness(IServiceProvider services)
     {
         _type = typeof(RazorConsole.Core.Focus.FocusManager).Assembly.GetType("RazorConsole.Core.Rendering.ConsoleRenderer", throwOnError: true)!;
-        _renderer = ActivatorUtilities.CreateInstance(services, _type,
-            new ConsoleAppOptions { RenderingPipeline = RazorConsoleRenderingPipeline.WidgetLayout });
+        _renderer = ActivatorUtilities.CreateInstance(services, _type);
         Dispatcher = (Dispatcher)_type.GetProperty("Dispatcher")!.GetValue(_renderer)!;
     }
 
@@ -40,6 +39,33 @@ internal sealed class WidgetRendererHarness : IAsyncDisposable
 
     public object Snapshot() => _type.GetMethod("RefreshSnapshot", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(_renderer, null)!;
     public static VNode Root(object snapshot) => (VNode)snapshot.GetType().GetProperty("Root")!.GetValue(snapshot)!;
+
+    /// <summary>Hands a render to the focus manager, as the renderer does inside each render batch.
+    /// Tests that build their own renderer use it to register a snapshot's focus targets.</summary>
+    public static void DeliverRender(RazorConsole.Core.Focus.FocusManager focus, object snapshot)
+        => typeof(RazorConsole.Core.Focus.FocusManager).GetInterfaces().Single(i => i.Name == "IRenderTracker")
+            .GetMethod("OnRender")!.Invoke(focus, [snapshot]);
+
+    /// <summary>Paints a snapshot's frame. Painting lays the frame out, which also publishes its layout
+    /// (and scroll positions) to <see cref="IVNodeLayoutAccessor"/>, as a real frame does.</summary>
+    public static Spectre.Console.Rendering.IRenderable Paint(object snapshot)
+    {
+        var source = snapshot.GetType().GetProperty("Source")!.GetValue(snapshot)!;
+        var canvas = (RazorConsole.Core.Layout.TerminalCanvas)source.GetType().GetMethod("Paint")!.Invoke(source, null)!;
+        return canvas.ToRenderable();
+    }
+
+    /// <summary>The scroll state of the container with <paramref name="scrollId"/>, as of the last painted frame.</summary>
+    public static RazorConsole.Core.Layout.ScrollLayoutInfo? ScrollOf(IServiceProvider services, object snapshot, string? scrollId = null)
+    {
+        // A scroll made while a frame is laid out (a ScrollController listener reacting to new metrics)
+        // shows in the next frame, which the engine paints for it; paint that frame too.
+        Paint(snapshot);
+        Paint(snapshot);
+        var root = Root(snapshot);
+        var node = Flatten(root).First(n => n.Attributes.TryGetValue("data-scroll-id", out var id) && (scrollId is null || id == scrollId));
+        return services.GetRequiredService<IVNodeLayoutAccessor>().GetLayoutByVNodeIdOrDefault(node.ID)?.Scroll;
+    }
     public static IEnumerable<VNode> Flatten(VNode node)
     {
         yield return node;

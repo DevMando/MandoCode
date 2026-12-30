@@ -85,7 +85,7 @@ public class PromptEmojiPickerTests
         registrations.AddSingleton(new TuiSession());
         registrations.AddSingleton(new InputStateMachine(new Dictionary<string, string>(), null));
         registrations.AddSingleton<ITerminalViewport>(new FixedViewport(width, 24));
-        registrations.Insert(0, ServiceDescriptor.Singleton<ITranslationMiddleware, TranscriptEntryTranslator>());
+        registrations.Insert(0, ServiceDescriptor.Singleton<IWidgetTranslator, TranscriptEntryTranslator>());
         using var provider = registrations.BuildServiceProvider();
         await using var renderer = new HtmlRenderer(provider, provider.GetRequiredService<ILoggerFactory>());
         await renderer.Dispatcher.InvokeAsync(async () =>

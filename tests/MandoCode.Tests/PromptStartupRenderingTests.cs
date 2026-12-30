@@ -30,8 +30,7 @@ public sealed class PromptStartupRenderingTests
         // The test renderer has no console host to deliver snapshots to the focus observer.
         await renderer.Dispatcher.InvokeAsync(async () =>
         {
-            typeof(FocusManager).GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)
-                .Single(method => method.Name.EndsWith("OnNext")).Invoke(focus, [renderer.Snapshot()]);
+            WidgetRendererHarness.DeliverRender(focus, renderer.Snapshot());
             await input.FocusPromptAsync();
         });
         for (var iteration = 0; iteration < 5; iteration++)

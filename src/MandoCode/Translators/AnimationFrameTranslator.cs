@@ -1,19 +1,18 @@
 using MandoCode.Services;
 using RazorConsole.Core.Abstractions.Rendering;
-using RazorConsole.Core.Rendering.Translation.Contexts;
-using RazorConsole.Core.Rendering.Vdom;
+using RazorConsole.Core.Layout;
 using RazorConsole.Core.Vdom;
 using Spectre.Console;
-using Spectre.Console.Rendering;
 
 namespace MandoCode.Translators;
 
-public sealed class AnimationFrameTranslator(AnimationFrameStore frames) : ITranslationMiddleware
+public sealed class AnimationFrameTranslator(AnimationFrameStore frames) : IWidgetTranslator
 {
-    public IRenderable Translate(TranslationContext context, TranslationDelegate next, VNode node)
+    public Widget Translate(WidgetTranslationContext context, WidgetTranslationDelegate next, VNode node)
     {
-        var id = VdomSpectreTranslator.GetAttribute(node, "data-animation-frame");
+        var id = TranslatorWidgets.Attribute(node, "data-animation-frame");
         return node.Kind == VNodeKind.Element && id is not null
-            ? frames.Find(id) ?? new Text("") : next(node);
+            ? TranslatorWidgets.Spectre(context, node, frames.Find(id) ?? new Text(""))
+            : next(node);
     }
 }

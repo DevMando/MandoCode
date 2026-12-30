@@ -90,7 +90,7 @@ public class AgentWorkspaceTests
             builder.CloseComponent();
         };
         var rendererType = typeof(RazorConsole.Core.Focus.FocusManager).Assembly.GetType("RazorConsole.Core.Rendering.ConsoleRenderer")!;
-        var instance = ActivatorUtilities.CreateInstance(services, rendererType, new ConsoleAppOptions { RenderingPipeline = RazorConsoleRenderingPipeline.WidgetLayout });
+        var instance = ActivatorUtilities.CreateInstance(services, rendererType);
         await using var renderer = (IAsyncDisposable)instance;
         var mount = rendererType.GetMethods(BindingFlags.Public | BindingFlags.Instance).Single(m => m.Name == "MountComponentAsync" && m.IsGenericMethodDefinition);
         await (Task)mount.MakeGenericMethod(typeof(AgentWorkspaceView)).Invoke(instance, new object[] { ParameterView.FromDictionary(new Dictionary<string, object?> { ["AgentBody"] = body }), CancellationToken.None })!;
@@ -99,7 +99,7 @@ public class AgentWorkspaceTests
         {
             var focus = services.GetRequiredService<RazorConsole.Core.Focus.FocusManager>();
             var snapshot = rendererType.GetMethod("RefreshSnapshot", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(instance, null)!;
-            typeof(RazorConsole.Core.Focus.FocusManager).GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance).Single(m => m.Name.EndsWith("OnNext")).Invoke(focus, [snapshot]);
+            WidgetRendererHarness.DeliverRender(focus, snapshot);
             Assert.NotNull(loading.FocusKey);
             Assert.True(focus.IsFocused(loading.FocusKey));
             var handle = typeof(ConversationView).GetMethod("HandleKey", BindingFlags.NonPublic | BindingFlags.Instance)!;
