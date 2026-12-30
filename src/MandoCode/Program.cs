@@ -290,6 +290,7 @@ class Program
 
         // Retain rich markdown/tool renderables inside the widget conversation.
         services.AddSingleton<AnimationFrameStore>();
+        services.AddSingleton<TranscriptMeasureCache>();
         services.AddScoped<TuiSession>();
         services.AddScoped<AgentIdentity>();
         services.AddSingleton<AgentWorkspace>();
@@ -298,7 +299,7 @@ class Program
         services.AddSingleton<OllamaConnectionRecovery>();
         // Widget translators run in registration order, ahead of RazorConsole's built-in translation.
         services.AddWidgetTranslator<WorkspaceVisibilityTranslator>();
-        services.AddSingleton<IWidgetTranslator>(provider => new TranscriptEntryTranslator(new TuiSession(), provider.GetRequiredService<AgentWorkspace>(), provider.GetRequiredService<WorkspaceRegistry>()));
+        services.AddSingleton<IWidgetTranslator>(provider => new TranscriptEntryTranslator(new TuiSession(), provider.GetRequiredService<AgentWorkspace>(), provider.GetRequiredService<WorkspaceRegistry>(), provider.GetRequiredService<TranscriptMeasureCache>()));
         services.AddWidgetTranslator<AnimationFrameTranslator>();
         services.AddWidgetTranslator<AnsiPassthroughTranslator>();
 

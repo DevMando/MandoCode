@@ -3,13 +3,14 @@
 @using RazorConsole.Core.Layout
 @using RazorConsole.Core.Rendering
 @inject RazorConsole.Core.Focus.FocusManager Focus
+@inject IServiceProvider Services
 @implements IDisposable
 
 @* The layout engine owns the scroll position: the wheel, follow-the-end and clamping repaint
    without a Blazor render, so a long transcript is not re-rendered just to move the view. *@
 <Box Overflow="OverflowMode.Scroll" FillWidth="true" FillHeight="true" ScrollId="@_scrollId" Controller="@_scroll"
      StickToBottom="@_followEnd" Scrollbar="@NoScrollbar" data-vnode-hook="@_scrollId">
-    <div @key="_focusKey" data-vnode-hook="@_focusKey" data-focus-key="@_focusKey" data-focusable="@(Pane is null || Pane.Active)" data-focus-order="1" data-input-managed="true" data-manage-tab="@(Pane?.ExplorerFocus?.Active == true ? "true" : "false")" @onkeydown="HandleKey">
+    <div @key="_focusKey" data-vnode-hook="@_focusKey" data-focus-key="@_focusKey" data-focusable="@(Pane is null || Pane.Active)" data-focus-order="1" data-input-managed="true" data-manage-tab="@(Pane?.ExplorerFocus?.Active == true ? "true" : "false")" data-measure-pass="@_measurePass" @onkeydown="HandleKey">
         @Header
         <ConversationTranscript Entries="_visibleEntries" Details="_details" OnAgentToggle="ToggleExchange" OnToolToggle="ToggleTools" />
     </div>
@@ -31,6 +32,11 @@
     private bool _pinned;
     // The last position this component set, to tell content growth from the user scrolling away.
     private int _applied;
+    // Changing it gives the renderer a new frame to lay out, which re-measures the next batch of blocks
+    // that a resize left waiting (TranscriptMeasureCache).
+    private int _measurePass;
+    private int _measureQueued;
+    private TranscriptMeasureCache? _measurements;
     private TuiEntry[] _visibleEntries = [];
     private IReadOnlyList<TuiEntry>? _partitionedEntries;
     private IReadOnlyDictionary<AgentExchange, TuiEntry[]> _details = new Dictionary<AgentExchange, TuiEntry[]>();
@@ -61,6 +67,31 @@
             _target = saved.Item1;
         }
         _scroll.MetricsChanged += OnMetricsChanged;
+        _measurements = (TranscriptMeasureCache?)Services.GetService(typeof(TranscriptMeasureCache));
+        if (_measurements is not null)
+        {
+            _measurements.MeasurementPending += OnMeasurementPending;
+            _measurements.HeightChangedAbove += OnHeightChangedAbove;
+        }
+    }
+    private bool Shows(TuiSession session) => Pane is null || ReferenceEquals(Pane.Session, session);
+    private void OnMeasurementPending(TuiSession session)
+    {
+        if (!Shows(session) || Interlocked.Exchange(ref _measureQueued, 1) == 1) return;
+        _ = InvokeAsync(() =>
+        {
+            Volatile.Write(ref _measureQueued, 0);
+            _measurePass++;
+            StateHasChanged();
+        });
+    }
+    // Raised while the transcript is laid out, before the scroll offset is applied, so the correction shows
+    // in the same frame. Following the end needs none: the engine keeps the last row in view.
+    private void OnHeightChangedAbove(TuiSession session, int rows)
+    {
+        if (!Shows(session) || !_scroll.IsAttached || _scroll.Metrics.IsAtEnd) return;
+        _applied += rows;
+        _ = _scroll.ScrollByAsync(rows);
     }
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
@@ -164,6 +195,11 @@
     public void Dispose()
     {
         _scroll.MetricsChanged -= OnMetricsChanged;
+        if (_measurements is not null)
+        {
+            _measurements.MeasurementPending -= OnMeasurementPending;
+            _measurements.HeightChangedAbove -= OnHeightChangedAbove;
+        }
         if (Pane is not null && _scroll.IsAttached)
         {
             var metrics = _scroll.Metrics;
