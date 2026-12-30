@@ -121,6 +121,7 @@ public partial class App
         {
             // Append separate entries to the selected pane so the complete reference
             // remains scrollable even when it is taller than the terminal viewport.
+            await InvokeAsync(() => _chatShell?.PinNextOutput());
             using var helpOutput = Pane is null ? null : TuiConsole.Enter(Pane.Session);
             CliReferenceCommands.ShowHelp(Config);
             return CliCommandResult.Continue;
