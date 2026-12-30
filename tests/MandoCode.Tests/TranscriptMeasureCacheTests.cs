@@ -116,9 +116,13 @@ public sealed class TranscriptMeasureCacheTests
             var lines = WrappedLines.Render(sample, width, 1000);
             var layout = new LayoutEngine().Layout(new SpectreWidget("sample", sample, renderOnce: true), new BoxConstraints(0, width, 0, 1000));
             Assert.Equal(layout.Size.Height, lines.Height);
-            Assert.Equal(Text(layout.PaintToRenderable(), width), lines.Rows.Select(row => string.Concat(row.Select(s => s.Text)).TrimEnd()).ToArray());
+            Assert.Equal(Text(layout.PaintToRenderable(), width), lines.Rows.Select(row => Plain(string.Concat(row.Select(s => s.Text)))).ToArray());
         }
     }
+
+    // Compare wrapping only. Depending on the platform, the painted canvas can keep styles as SGR codes in its
+    // text even on a console without ANSI support, so they are removed from both sides.
+    private static string Plain(string text) => System.Text.RegularExpressions.Regex.Replace(text, "\u001b\\[[0-9;]*m", "").TrimEnd();
 
     private static string[] Text(IRenderable renderable, int width)
     {
@@ -126,7 +130,7 @@ public sealed class TranscriptMeasureCacheTests
         var console = AnsiConsole.Create(new AnsiConsoleSettings { Out = new AnsiConsoleOutput(writer), Ansi = AnsiSupport.No });
         console.Profile.Width = width;
         console.Write(renderable);
-        return writer.ToString().Replace("\r", "").TrimEnd('\n').Split('\n').Select(line => line.TrimEnd()).ToArray();
+        return writer.ToString().Replace("\r", "").TrimEnd('\n').Split('\n').Select(Plain).ToArray();
     }
 
     /// <summary>A mounted conversation whose frames are laid out and painted on demand, as the frame loop does.</summary>
