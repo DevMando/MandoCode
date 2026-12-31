@@ -16,7 +16,7 @@ public partial class App
     /// <summary>True to connect now, false to wait until needed, null if the pane closed.</summary>
     private Task<bool?> ResolveOllamaStartupAsync() =>
         (Pane?.Services ?? Services).GetRequiredService<OllamaStartupGate>()
-            .ResolveAsync(Config.OllamaStartup, AskOllamaStartupAsync);
+            .ResolveAsync(Config.OllamaStartup, Config.AcpAgents.Count > 0, AskOllamaStartupAsync);
 
     private async Task<bool?> AskOllamaStartupAsync()
     {

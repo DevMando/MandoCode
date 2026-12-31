@@ -23,7 +23,7 @@ public class OllamaStartupTests
     public async Task SavedChoiceIsUsedWithoutAsking(string mode, bool expected)
     {
         var asked = 0;
-        var connect = await new OllamaStartupGate().ResolveAsync(mode, () => { asked++; return Task.FromResult<bool?>(true); });
+        var connect = await new OllamaStartupGate().ResolveAsync(mode, hasAcpAgents: true, () => { asked++; return Task.FromResult<bool?>(true); });
         Assert.Equal(expected, connect);
         Assert.Equal(0, asked);
     }
@@ -37,13 +37,32 @@ public class OllamaStartupTests
         var answer = new TaskCompletionSource<bool?>();
         var asked = 0;
         Task<bool?> Ask() { asked++; return answer.Task; }
-        var first = gate.ResolveAsync(mode, Ask);
-        var second = gate.ResolveAsync(mode, Ask);
+        var first = gate.ResolveAsync(mode, hasAcpAgents: true, Ask);
+        var second = gate.ResolveAsync(mode, hasAcpAgents: true, Ask);
         answer.SetResult(false);
         Assert.False(await first);
         Assert.False(await second);
-        Assert.False(await gate.ResolveAsync(mode, Ask));
+        Assert.False(await gate.ResolveAsync(mode, hasAcpAgents: true, Ask));
         Assert.Equal(1, asked);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData(MandoCodeConfig.OllamaStartupAsk)]
+    [InlineData(MandoCodeConfig.OllamaStartupAlways)]
+    public async Task WithoutAcpAgentsStartupConnectsWithoutAsking(string? mode)
+    {
+        var asked = 0;
+        var connect = await new OllamaStartupGate().ResolveAsync(mode, hasAcpAgents: false, () => { asked++; return Task.FromResult<bool?>(false); });
+        Assert.True(connect);
+        Assert.Equal(0, asked);
+    }
+
+    [Fact]
+    public async Task AnExplicitWhenNeededSettingIsKeptWithoutAcpAgents()
+    {
+        var connect = await new OllamaStartupGate().ResolveAsync(MandoCodeConfig.OllamaStartupWhenNeeded, hasAcpAgents: false, () => Task.FromResult<bool?>(true));
+        Assert.False(connect);
     }
 
     [Fact]
@@ -51,8 +70,8 @@ public class OllamaStartupTests
     {
         var gate = new OllamaStartupGate();
         var closed = new TaskCompletionSource<bool?>();
-        var first = gate.ResolveAsync(null, () => closed.Task);
-        var second = gate.ResolveAsync(null, () => Task.FromResult<bool?>(true));
+        var first = gate.ResolveAsync(null, hasAcpAgents: true, () => closed.Task);
+        var second = gate.ResolveAsync(null, hasAcpAgents: true, () => Task.FromResult<bool?>(true));
         closed.SetResult(null);
         Assert.Null(await first);
         Assert.True(await second);
