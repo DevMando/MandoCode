@@ -420,6 +420,18 @@ For Skills, **Install** accepts a Git repository URL, local ZIP archive, or fold
 
 Skills use the same enable/disable convention as Desktop (`SKILL.md` / `SKILL.md.disabled`). Removing a skill moves it into `.trash` inside your user skills directory, with its recovery path shown in Details. Shared changes wait until other agents finish their requests and close their settings menus. Project skills keep their existing precedence over user skills.
 
+### Connecting to Ollama on startup
+
+The first time it starts a native agent, MandoCode asks whether to connect to Ollama right away. Change the answer in `/config` → **Connect to Ollama on startup**, or with `/config set ollamaStartup <value>`:
+
+| Value | Behavior |
+|-------|----------|
+| `always` | Check the connection at startup and start `ollama serve` if it isn't running. |
+| `when-needed` | Send nothing and start nothing at startup. Connect on the first request to a native agent, or on `/retry` and `/ollama-serve`. The first-run setup wizard is skipped; `/setup` still opens it. |
+| `ask` | Ask on every start. |
+
+Panes that run an ACP agent never need Ollama.
+
 ### Setup vs config vs model
 
 - **`/setup`** — first-run wizard, guided. Detects Ollama, offers to install it, walks you through cloud sign-in, picks a model with hardware-aware tiers, auto-pulls a sensible default. Use when something's broken or you're a newcomer.

@@ -14,6 +14,12 @@ public partial class App
     {
         _lastRequestError = null;
         _lastCompletedReply = null;
+        // Peer requests and skills get here without passing the input loop's connection check.
+        if (!await ConnectIfDeferredAsync())
+        {
+            _lastRequestError = "Ollama is not available.";
+            return;
+        }
         using var response = TrackResponse();
         (Pane?.Session ?? TuiConsole.Current)?.BeginToolTurn();
         // A proposal belongs to the turn that produced it. Without this, a plan proposed during a

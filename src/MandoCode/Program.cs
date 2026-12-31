@@ -297,6 +297,7 @@ class Program
         services.AddSingleton<WorkspaceRegistry>();
         services.AddSingleton<AgentArchiveStore>();
         services.AddSingleton<OllamaConnectionRecovery>();
+        services.AddSingleton<OllamaStartupGate>();
         // Widget translators run in registration order, ahead of RazorConsole's built-in translation.
         services.AddWidgetTranslator<WorkspaceVisibilityTranslator>();
         services.AddSingleton<IWidgetTranslator>(provider => new TranscriptEntryTranslator(new TuiSession(), provider.GetRequiredService<AgentWorkspace>(), provider.GetRequiredService<WorkspaceRegistry>(), provider.GetRequiredService<TranscriptMeasureCache>()));

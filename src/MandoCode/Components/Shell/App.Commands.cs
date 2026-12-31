@@ -238,9 +238,10 @@ public partial class App
             // Re-probe after the flow so /setup can also recover the connection state.
             var probe = await OllamaSetupHelper.ProbeAsync(Config.OllamaEndpoint);
             _isConnected = probe.Ok;
+            EndConnectionDeferral();
             if (_isConnected)
             {
-                await ValidateCurrentModelAsync();
+                await PrepareConnectedAgentAsync();
             }
             await InvokeAsync(StateHasChanged);
             return CliCommandResult.Continue;

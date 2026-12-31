@@ -80,7 +80,7 @@ public partial class App
             return;
         }
 
-        if (!_isConnected || _modelError)
+        if (!await ConnectIfDeferredAsync() || !_isConnected || _modelError)
         {
             TuiConsole.MarkupLine("[yellow]Cannot run skill — no model is connected.[/]");
             TuiConsole.WriteLine();
@@ -180,10 +180,10 @@ public partial class App
         TuiConsole.WriteLine();
         LearnContent.Display();
 
-        if (_isConnected)
+        if (_isConnected || _connectionDeferred)
         {
             var wantChat = await WizardConfirmAsync("Chat with an AI educator to learn more?", false);
-            if (wantChat)
+            if (wantChat && await ConnectIfDeferredAsync())
             {
                 await AI.EnterLearnModeAsync();
                 TuiConsole.WriteLine();
