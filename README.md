@@ -10,7 +10,7 @@
   <a href="https://www.nuget.org/packages/MandoCode"><img src="https://img.shields.io/nuget/v/MandoCode?logo=nuget&color=blue" alt="NuGet"></a>
   <img src="https://img.shields.io/badge/License-MIT-green.svg" alt="License: MIT">
   <img src="https://img.shields.io/badge/.NET-10.0-blueviolet?logo=dotnet" alt=".NET 10.0">
-  <a href="https://github.com/RazorConsole/RazorConsole"><img src="https://img.shields.io/badge/RazorConsole-0.7.0-8A63D2" alt="Built with RazorConsole 0.7.0"></a>
+  <a href="https://github.com/RazorConsole/RazorConsole"><img src="https://img.shields.io/badge/RazorConsole-1.0%20alpha-8A63D2" alt="Built with a RazorConsole 1.0 prerelease (alpha)"></a>
   <img src="https://img.shields.io/badge/Ollama-Local%20LLM-black?logo=ollama" alt="Ollama">
   <img src="https://img.shields.io/badge/Platform-Windows%20%7C%20Linux-lightgrey" alt="Platform">
   <a href="https://buymeacoffee.com/devmando"><img src="https://img.shields.io/badge/Buy_Me_a_Coffee-Support-FFDD00?logo=buymeacoffee&logoColor=black" alt="Support MandoCode on Buy Me a Coffee"></a>
@@ -37,13 +37,15 @@ Native agents use [Microsoft Agent Framework](https://github.com/microsoft/agent
 
 ---
 
-## New in v0.17.0
+## New in v0.18.0: No more frozen long chats
 
-Released on MandoCode's first anniversary! This release adds external ACP agents, collaboration between native and external agents, shared skills and context snapshots, managed terminal output, smoother workspace switching, and a skippable hyperspace startup animation.
+Agents keep updating however long the conversation gets, with no more resizing the terminal to wake them up, and long chats stay as fast as short ones. Also new: choose when to connect to Ollama when you use ACP agents, `/music` on Linux and macOS, terminal notifications, prompt recall with Alt+Up/Down, and Esc to deny approvals.
 
-**Special thanks to [@TeseySTD](https://github.com/TeseySTD)** for contributing the original ACP client in [#140](https://github.com/DevMando/MandoCode/pull/140), the foundation of MandoCode's external-agent support.
+MandoCode v0.18.0 is built on a **RazorConsole 1.0 prerelease (alpha)**, bundled in the package, until stable 1.0 is released.
 
-Read the [release notes](https://github.com/DevMando/MandoCode/releases/tag/v0.17.0) or the [full changelog](docs/CHANGELOG.md) for details.
+**Special thanks to [@TeseySTD](https://github.com/TeseySTD)** for prompt recall, the setup and approval fixes, and the Ollama startup choice, and for the original ACP client in [#140](https://github.com/DevMando/MandoCode/pull/140).
+
+Read the [release notes](https://github.com/DevMando/MandoCode/releases/tag/v0.18.0) or the [full changelog](docs/CHANGELOG.md) for details.
 
 ---
 
@@ -1081,7 +1083,7 @@ See the [component guide](src/MandoCode/Components/README.md), [pane architectur
 | [Microsoft.Extensions.AI](https://github.com/dotnet/extensions) 10.9.0 | Provider-agnostic chat/tool abstractions underneath Agent Framework |
 | [OllamaSharp](https://github.com/awaescher/OllamaSharp) 5.4.30 | Ollama model integration |
 | [ModelContextProtocol](https://github.com/modelcontextprotocol/csharp-sdk) 2.2.0 | Native MCP integrations and the ACP collaboration bridge |
-| [RazorConsole.Core](https://github.com/RazorConsole/RazorConsole) 0.7.0 | Terminal UI with Razor components |
+| [RazorConsole.Core](https://github.com/RazorConsole/RazorConsole) 1.0.0-alpha.20261218-201528 (1.0 prerelease) | Terminal UI with Razor components |
 | [Markdig](https://github.com/xoofx/markdig) 1.5.1 | Markdown parsing |
 | [HtmlAgilityPack](https://html-agility-pack.net/) 1.12.4 | HTML parsing for web search |
 | [FileSystemGlobbing](https://www.nuget.org/packages/Microsoft.Extensions.FileSystemGlobbing) 10.0.14 | Glob pattern matching |
