@@ -155,6 +155,7 @@
     }
     <ApprovalSelect Options="@_approvalMenuOptions"
                     InitialIndex="@ApprovalMenu.InitialIndex"
+                    TypingIndex="@ApprovalMenu.TypingIndex"
                     OnSubmit="HandleApprovalMenuSubmit"
                     OnCancel="HandleApprovalMenuCancel"
                     OnScroll="HandleApprovalPreviewScroll" />
@@ -676,6 +677,7 @@ else if (_showWizardSelect)
             var result = await _setupCompletion.Task;
             if (result.Connected && !string.IsNullOrEmpty(result.FinalModel))
             {
+                if (!result.Skipped) ModelDefaults.CompleteSetup(Config, result.FinalModel, AgentConfigs());
                 await AI.ReinitializeAsync(Config);
                 contextCleared = true;
             }
@@ -689,6 +691,10 @@ else if (_showWizardSelect)
         if (forceInteractive && contextCleared && Snapshots.Pending is not null) await ShowSnapshots(false, true);
         else Snapshots.ClearPending();
     }
+    /// <summary>The configuration of every open agent, in all workspaces.</summary>
+    private IEnumerable<MandoCodeConfig> AgentConfigs() => Pane is null ? new[] { Config } :
+        (Pane.Workspace.Registry?.Workspaces.SelectMany(w => w.Panes) ?? Pane.Workspace.Panes)
+            .Select(p => p.Services.GetRequiredService<MandoCodeConfig>());
     private bool _setupOpen { get => _presentation.IsOpen(AgentPanel.Setup); set => _presentation.SetOpen(AgentPanel.Setup, value); }
     private TaskCompletionSource<OnboardingFlow.FlowResult>? _setupCompletion;
     private void SetupComplete(OnboardingFlow.FlowResult result) => _setupCompletion?.TrySetResult(result);
@@ -841,10 +847,7 @@ else if (_showWizardSelect)
         AnsiConsole.MarkupLine($"[green]✓ Now using {Spectre.Console.Markup.Escape(modelTag)}.[/]");
         if (defaultChoice.StartsWith("Yes", StringComparison.Ordinal))
         {
-            var agents = Pane is null ? new[] { Config } :
-                (Pane.Workspace.Registry?.Workspaces.SelectMany(w => w.Panes) ?? Pane.Workspace.Panes)
-                    .Select(p => p.Services.GetRequiredService<MandoCodeConfig>());
-            ModelDefaults.Select(modelTag, agents);
+            ModelDefaults.Select(modelTag, AgentConfigs());
             AnsiConsole.MarkupLine("[dim]Default model updated for new agents.[/]");
         }
 
@@ -1350,10 +1353,7 @@ else if (_showWizardSelect)
     private async Task SaveAgentDefaults(AgentSettingsDraft draft)
     {
         await SaveAgentSettings(draft);
-        var agents = Pane is null ? new[] { Config } :
-            (Pane.Workspace.Registry?.Workspaces.SelectMany(w => w.Panes) ?? Pane.Workspace.Panes)
-                .Select(p => p.Services.GetRequiredService<MandoCodeConfig>());
-        ModelDefaults.Promote(Config, agents);
+        ModelDefaults.Promote(Config, AgentConfigs());
     }
     private void GitDiscarded(string path)
     {
@@ -1573,6 +1573,7 @@ else if (_showWizardSelect)
         if (_isProcessing || _inputTcs is null || _inputTcs.Task.IsCompleted) return;
         if (!string.IsNullOrWhiteSpace(input)) (Pane?.Session ?? TuiConsole.Current)?.AppendUserPrompt(input, Pane is null ? null : new CliAgentDirectory(Pane).All.Select(p => p.Name));
         _isProcessing = true;
+        _chatShell?.Unpin();
         _inputTcs.TrySetResult(input);
     }
 
@@ -1607,7 +1608,7 @@ else if (_showWizardSelect)
         ApprovalMenu.Submit(value ?? string.Empty);
     }
 
-    /// <summary>Escape in an approval menu: only menus that opted in (ACP permission requests) are dismissed.</summary>
+    /// <summary>Escape in an approval menu: only menus that opted in (tool and ACP permission requests) are dismissed.</summary>
     private void HandleApprovalMenuCancel()
     {
         if (ApprovalMenu.CancelOnEscape) ApprovalMenu.Cancel();

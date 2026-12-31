@@ -24,6 +24,16 @@ public sealed class AgentModelDefaults(MandoCodeConfig configuration)
         configuration.Save();
     }
 
+    /// <summary>Guided setup configures only the agent that ran it. Carry the verified model and
+    /// connection into the shared defaults, so new agents and the next launch use them.</summary>
+    public void CompleteSetup(MandoCodeConfig agent, string model, IEnumerable<MandoCodeConfig> agents)
+    {
+        configuration.OllamaEndpoint = agent.OllamaEndpoint;
+        configuration.HasCompletedOnboarding = true;
+        configuration.ApplyRecommendedContextLength(Model, model);
+        Select(model, agents);
+    }
+
     public void Apply(MandoCodeConfig agent)
     {
         var defaults = Snapshot();

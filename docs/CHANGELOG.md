@@ -4,6 +4,11 @@ All notable changes to MandoCode will be documented in this file.
 
 ## Unreleased
 
+- Keep the chat updating during long conversations without resizing the terminal (#174). MandoCode now uses RazorConsole 1.0, whose renderer always shows the newest screen instead of dropping an update when a paint is still in progress, and scrolls the conversation in its layout engine without re-rendering it.
+- Keep long conversations responsive. Finished messages are measured once instead of on every update, so a chat with thousands of messages updates about as quickly as a short one, and resizing re-measures older messages a few at a time without moving the text you are reading.
+- Keep the model chosen in guided setup after a restart. Setup now saves it as the default for new agents, as its last screen says; before, the next launch went back to the built-in cloud model. If your header shows a model you did not choose, pick yours once with `/model`.
+- Press Esc to deny a file write, deletion, command or MCP tool. Typing while an approval is open now moves the selection off Approve, to new instructions where offered and otherwise to Deny, so Enter after a typed message no longer approves it.
+- Show `/help` from its first command instead of the end of the list.
 - Choose whether MandoCode connects to Ollama on startup. It asks once; with **When needed**, the prompt is available at once and Ollama is contacted or started only for your first native request. Change it in `/config` or with `/config set ollamaStartup always|when-needed|ask`.
 - Scroll the conversation one line with Up/Down at the edge of the prompt, half a page with Page Up/Down, or use the mouse wheel over the chat or prompt. Ctrl+Home jumps to the beginning and Ctrl+End resumes following new output. Your draft stays in place.
 - Play bundled and personal MP3s with `/music` on Linux and macOS using the same controls as Windows. Linux requires GStreamer 1.0 with playback, MP3 decoding, and audio output plugins. The player no longer depends on NAudio.

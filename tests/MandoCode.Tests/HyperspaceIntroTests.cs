@@ -139,7 +139,7 @@ public class HyperspaceIntroTests
         services.AddRazorConsoleServices();
         services.AddSingleton<ITerminalViewport>(new Viewport());
         services.AddSingleton<AnimationFrameStore>();
-        services.Insert(0, ServiceDescriptor.Singleton<RazorConsole.Core.Abstractions.Rendering.ITranslationMiddleware, MandoCode.Translators.AnimationFrameTranslator>());
+        services.Insert(0, ServiceDescriptor.Singleton<RazorConsole.Core.Abstractions.Rendering.IWidgetTranslator, MandoCode.Translators.AnimationFrameTranslator>());
         return services.BuildServiceProvider();
     }
 

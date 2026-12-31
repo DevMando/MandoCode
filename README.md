@@ -762,6 +762,8 @@ When the AI writes or deletes a file, MandoCode intercepts the operation and sho
 | **Deny** | Reject the change, the AI is told it was denied |
 | **Provide new instructions** | Redirect the AI with custom feedback |
 
+Press **Esc** to deny. If you start typing while the prompt is open, the selection moves off Approve (to new instructions, or to Deny where those are not offered), so Enter cannot approve by accident.
+
 For **new files**, "don't ask again" sets a **global bypass** — all future writes and deletes are auto-approved for the session. For **existing files**, the bypass is **per-file**.
 
 Even when auto-approved, diffs are still rendered so you can follow along.

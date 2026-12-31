@@ -110,7 +110,7 @@ public class TuiLayoutTests
         services.AddSingleton<WorkspaceRegistry>();
         services.AddSingleton(new InputStateMachine(new Dictionary<string, string>(), null));
         services.AddSingleton<ITerminalViewport>(new FixedViewport(80, 24));
-        services.Insert(0, ServiceDescriptor.Singleton<ITranslationMiddleware, TranscriptEntryTranslator>());
+        services.Insert(0, ServiceDescriptor.Singleton<IWidgetTranslator, TranscriptEntryTranslator>());
         using var provider = services.BuildServiceProvider();
         await using var renderer = new HtmlRenderer(provider, provider.GetRequiredService<ILoggerFactory>());
         ModelPickerState? activePicker = null;
@@ -265,7 +265,7 @@ public class TuiLayoutTests
         if (snapshots is not null) services.AddSingleton(snapshots);
         services.AddSingleton<ITerminalViewport>(new FixedViewport(width, height));
         services.AddSingleton(new InputStateMachine(new Dictionary<string, string> { ["/help"] = "Help" }, null));
-        services.Insert(0, ServiceDescriptor.Singleton<ITranslationMiddleware, TranscriptEntryTranslator>());
+        services.Insert(0, ServiceDescriptor.Singleton<IWidgetTranslator, TranscriptEntryTranslator>());
         using var provider = services.BuildServiceProvider();
         await using var renderer = new HtmlRenderer(provider, provider.GetRequiredService<ILoggerFactory>());
         return await renderer.Dispatcher.InvokeAsync(async () =>

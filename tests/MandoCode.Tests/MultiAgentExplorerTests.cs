@@ -49,7 +49,7 @@ public class MultiAgentExplorerTests
         var explorer = Assert.Single(Flatten(root), node => node.Key?.StartsWith(gitChanges ? "agent-changes-" : "agent-files-") == true);
         Assert.Equal(explorer.Key, selected.FocusKey);
         var focus = services.GetRequiredService<RazorConsole.Core.Focus.FocusManager>();
-        typeof(RazorConsole.Core.Focus.FocusManager).GetMethod("UpdateFocusTargets", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(focus, new[] { snapshot });
+        WidgetRendererHarness.DeliverRender(focus, snapshot);
         // The terminal render loop restores the selected pane's requested focus
         // after registering the new snapshot's targets.
         await focus.FocusAsync(selected.FocusKey!);
