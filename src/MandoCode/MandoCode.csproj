@@ -14,14 +14,14 @@
     <PackageId>MandoCode</PackageId>
 
     <!-- NuGet metadata -->
-    <Version>0.17.0</Version>
+    <Version>0.18.0</Version>
     <Authors>Armando Fernandez (DevMando)</Authors>
     <Description>An AI coding assistant built for the developer workflow: independent agents, workspaces, portable context, local or cloud models through Ollama, and external coding agents through ACP.</Description>
     <PackageProjectUrl>https://github.com/DevMando/MandoCode</PackageProjectUrl>
     <RepositoryUrl>https://github.com/DevMando/MandoCode</RepositoryUrl>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <PackageTags>ai;cli;coding-assistant;ollama;agent-framework;razorconsole;multi-agent;local-llm;dotnet10</PackageTags>
-    <PackageReleaseNotes>MandoCode 0.17.0 celebrates one year with Claude Code and Codex through ACP, collaboration with native Ollama agents, shared skills and context snapshots, managed terminals, smoother workspace rendering, and a skippable hyperspace startup animation. Requires .NET 10. Special thanks to TeseySTD for the original ACP contribution. Full release notes: https://github.com/DevMando/MandoCode/blob/v0.17.0/docs/CHANGELOG.md</PackageReleaseNotes>
+    <PackageReleaseNotes>MandoCode 0.18.0: no more frozen long chats. Agents keep updating however long the conversation gets, without resizing the terminal, and long chats stay fast. Also: choose when to connect to Ollama when you use ACP agents, /music on Linux and macOS, terminal notifications, prompt recall, and Esc to deny approvals. Built on a RazorConsole 1.0 prerelease (alpha, 1.0.0-alpha.20261218-201528), bundled in this package. Special thanks to TeseySTD. Full release notes: https://github.com/DevMando/MandoCode/releases/tag/v0.18.0</PackageReleaseNotes>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageIcon>MC.png</PackageIcon>
     <ApplicationIcon>MC.ico</ApplicationIcon>

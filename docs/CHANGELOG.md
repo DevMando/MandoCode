@@ -4,7 +4,15 @@ All notable changes to MandoCode will be documented in this file.
 
 ## Unreleased
 
-- Keep the chat updating during long conversations without resizing the terminal (#174). MandoCode now uses RazorConsole 1.0, whose renderer always shows the newest screen instead of dropping an update when a paint is still in progress, and scrolls the conversation in its layout engine without re-rendering it.
+## [0.18.0] - 2026-12-31
+
+**No more frozen long chats.** Agents keep updating however long the conversation gets, without resizing the terminal, and long chats stay as fast as short ones.
+
+> **RazorConsole 1.0 prerelease (alpha).** To fix the frozen-chat bug, MandoCode now uses `RazorConsole.Core 1.0.0-alpha.20261218-201528`, a nightly prerelease. The latest stable release, 0.7.0, can drop a screen update when drawing takes longer than 100 ms; the fix exists only in 1.0, which has no stable release yet. RazorConsole is bundled in the MandoCode package, so there is nothing extra to install, and the version is pinned. MandoCode will move to stable RazorConsole 1.0 when it is released ([#176](https://github.com/DevMando/MandoCode/issues/176)).
+
+**Special thanks** to **[@TeseySTD](https://github.com/TeseySTD)** for prompt recall ([#164](https://github.com/DevMando/MandoCode/pull/164)), the setup, approval and `/help` fixes ([#171](https://github.com/DevMando/MandoCode/pull/171)), and the Ollama startup choice ([#172](https://github.com/DevMando/MandoCode/pull/172)).
+
+- Keep the chat updating during long conversations without resizing the terminal (#174). MandoCode now uses a RazorConsole 1.0 prerelease (alpha), whose renderer always shows the newest screen instead of dropping an update when a paint is still in progress, and scrolls the conversation in its layout engine without re-rendering it.
 - Keep long conversations responsive. Finished messages are measured once instead of on every update, so a chat with thousands of messages updates about as quickly as a short one, and resizing re-measures older messages a few at a time without moving the text you are reading.
 - Keep the model chosen in guided setup after a restart. Setup now saves it as the default for new agents, as its last screen says; before, the next launch went back to the built-in cloud model. If your header shows a model you did not choose, pick yours once with `/model`.
 - Press Esc to deny a file write, deletion, command or MCP tool. Typing while an approval is open now moves the selection off Approve, to new instructions where offered and otherwise to Deny, so Enter after a typed message no longer approves it.
