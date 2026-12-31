@@ -295,6 +295,30 @@
         }
         if (AgentKeyboardRouter.TryHandleGlobal(Pane, key)) return true;
         if (_pastingImage) return true;
+        // History is explicit, even when the draft wraps or has suggestions.
+        if (ChatFeaturesEnabled && ModelPicker is null && !_emojiOpen &&
+            key.AltKey && !key.CtrlKey && !key.ShiftKey && !key.MetaKey &&
+            key.Key is "ArrowUp" or "UpArrow" or "ArrowDown" or "DownArrow")
+        {
+            var direction = key.Key is "ArrowUp" or "UpArrow" ? -1 : 1;
+            if (!Disabled && _composer.RecallHistory(direction))
+            {
+                _cursorNavigation.Reset();
+                StateHasChanged();
+            }
+            return true;
+        }
+        var scrollShortcut = key.Key switch
+        {
+            "Home" or "End" => key.CtrlKey && !key.AltKey,
+            "PageUp" or "PageDown" => !key.CtrlKey && !key.AltKey,
+            _ => false
+        };
+        if (scrollShortcut && !key.ShiftKey && !key.MetaKey && ChatFeaturesEnabled && OnScroll.HasDelegate)
+        {
+            await OnScroll.InvokeAsync(key.Key);
+            return true;
+        }
         if (!Disabled && ModelPicker is null && _pasteGuard.IsPasteKey(key))
         {
             _composer.Buffer.Insert(key.Key is "Enter" or "Return" ? "\n" : key.Key == "Tab" ? "\t" : key.Key);
@@ -326,11 +350,6 @@
         if (Pane is not null && !Pane.Active) return true;
         if (Pane is not null) Pane.FocusKey = _hook;
         ExplorerFocus?.SetPromptFocused(true);
-        if (key.Key is "PageUp" or "PageDown" || (key.CtrlKey && key.Key == "End"))
-        {
-            await OnScroll.InvokeAsync(key.Key);
-            return true;
-        }
         if (ModelPicker is { } picker)
         {
             switch (key.Key)
@@ -355,9 +374,7 @@
             }
             else if (!key.ShiftKey)
             {
-                // At the first or last row the arrows walk history; with none yet, they scroll.
-                if (Disabled || !_composer.HasHistory) await OnScroll.InvokeAsync(key.Key);
-                else if (_composer.RecallHistory(direction)) { _cursorNavigation.Reset(); StateHasChanged(); }
+                await OnScroll.InvokeAsync(key.Key);
             }
             return true;
         }

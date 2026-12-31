@@ -16,6 +16,24 @@ public sealed class AgentModelDefaults(MandoCodeConfig configuration)
         configuration.Save();
     }
 
+    /// <summary>One choice for the whole app, so it reaches the saved file and every open agent.</summary>
+    public void SetOllamaStartup(string mode, IEnumerable<MandoCodeConfig> agents)
+    {
+        configuration.OllamaStartup = mode;
+        foreach (var agent in agents) agent.OllamaStartup = mode;
+        configuration.Save();
+    }
+
+    /// <summary>Guided setup configures only the agent that ran it. Carry the verified model and
+    /// connection into the shared defaults, so new agents and the next launch use them.</summary>
+    public void CompleteSetup(MandoCodeConfig agent, string model, IEnumerable<MandoCodeConfig> agents)
+    {
+        configuration.OllamaEndpoint = agent.OllamaEndpoint;
+        configuration.HasCompletedOnboarding = true;
+        configuration.ApplyRecommendedContextLength(Model, model);
+        Select(model, agents);
+    }
+
     public void Apply(MandoCodeConfig agent)
     {
         var defaults = Snapshot();
@@ -81,6 +99,8 @@ public sealed class AgentModelDefaults(MandoCodeConfig configuration)
             configuration.EnableNotifications = defaults.EnableNotifications;
             foreach (var agent in existing) agent.EnableNotifications = defaults.EnableNotifications;
         }
+        if (key.Equals("ollamaStartup", StringComparison.OrdinalIgnoreCase))
+            SetOllamaStartup(defaults.OllamaStartup!, existing);
         if (key.Equals("model", StringComparison.OrdinalIgnoreCase) || key.Equals("modelName", StringComparison.OrdinalIgnoreCase))
         {
             configuration.ModelName = configuration.DefaultAgentModel = defaults.GetEffectiveModelName();

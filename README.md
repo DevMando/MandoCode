@@ -10,7 +10,7 @@
   <a href="https://www.nuget.org/packages/MandoCode"><img src="https://img.shields.io/nuget/v/MandoCode?logo=nuget&color=blue" alt="NuGet"></a>
   <img src="https://img.shields.io/badge/License-MIT-green.svg" alt="License: MIT">
   <img src="https://img.shields.io/badge/.NET-10.0-blueviolet?logo=dotnet" alt=".NET 10.0">
-  <a href="https://github.com/RazorConsole/RazorConsole"><img src="https://img.shields.io/badge/RazorConsole-0.7.0-8A63D2" alt="Built with RazorConsole 0.7.0"></a>
+  <a href="https://github.com/RazorConsole/RazorConsole"><img src="https://img.shields.io/badge/RazorConsole-1.0%20alpha-8A63D2" alt="Built with a RazorConsole 1.0 prerelease (alpha)"></a>
   <img src="https://img.shields.io/badge/Ollama-Local%20LLM-black?logo=ollama" alt="Ollama">
   <img src="https://img.shields.io/badge/Platform-Windows%20%7C%20Linux-lightgrey" alt="Platform">
   <a href="https://buymeacoffee.com/devmando"><img src="https://img.shields.io/badge/Buy_Me_a_Coffee-Support-FFDD00?logo=buymeacoffee&logoColor=black" alt="Support MandoCode on Buy Me a Coffee"></a>
@@ -37,13 +37,15 @@ Native agents use [Microsoft Agent Framework](https://github.com/microsoft/agent
 
 ---
 
-## New in v0.17.0
+## New in v0.18.0: No more frozen long chats
 
-Released on MandoCode's first anniversary! This release adds external ACP agents, collaboration between native and external agents, shared skills and context snapshots, managed terminal output, smoother workspace switching, and a skippable hyperspace startup animation.
+Agents keep updating however long the conversation gets, with no more resizing the terminal to wake them up, and long chats stay as fast as short ones. Also new: choose when to connect to Ollama when you use ACP agents, `/music` on Linux and macOS, terminal notifications, prompt recall with Alt+Up/Down, and Esc to deny approvals.
 
-**Special thanks to [@TeseySTD](https://github.com/TeseySTD)** for contributing the original ACP client in [#140](https://github.com/DevMando/MandoCode/pull/140), the foundation of MandoCode's external-agent support.
+MandoCode v0.18.0 is built on a **RazorConsole 1.0 prerelease (alpha)**, bundled in the package, until stable 1.0 is released.
 
-Read the [release notes](https://github.com/DevMando/MandoCode/releases/tag/v0.17.0) or the [full changelog](docs/CHANGELOG.md) for details.
+**Special thanks to [@TeseySTD](https://github.com/TeseySTD)** for prompt recall, the setup and approval fixes, and the Ollama startup choice, and for the original ACP client in [#140](https://github.com/DevMando/MandoCode/pull/140).
+
+Read the [release notes](https://github.com/DevMando/MandoCode/releases/tag/v0.18.0) or the [full changelog](docs/CHANGELOG.md) for details.
 
 ---
 
@@ -284,9 +286,11 @@ Some management shortcuts apply to native agents only. ACP panes show the comman
 | **Alt+K** | Open the Skills manager |
 | **Alt+V** | Attach a clipboard image (Windows, vision-capable models) |
 | **Tab** in the `@` picker | Switch between Files and Agents |
-| **Up / Down** on the first or last line of the prompt | Recall this agent's earlier prompts and commands, then return to your draft |
-| **Page Up / Page Down** | Scroll the conversation from the prompt |
-| **Ctrl+End** | Return to the latest conversation output |
+| **Up / Down** on the first or last line of the prompt | Scroll the conversation up or down one line |
+| **Alt+Up / Alt+Down** | Recall this agent's earlier prompts and commands or return to your draft |
+| **Page Up / Page Down** | Scroll up or down half a page |
+| **Ctrl+Home / Ctrl+End** | Jump to the beginning or return to the latest output and follow new messages |
+| **Mouse wheel** | Scroll over the conversation or prompt |
 
 MandoCode notifies you through the terminal when a tool, command, MCP or plan approval is waiting, and when a response that took over 30 seconds finishes. WezTerm, iTerm2, Ghostty and kitty receive an `OSC 9` notification; other terminals get a bell. Turn it off with `/config set notifications false`.
 
@@ -364,6 +368,8 @@ Type `/` to see the autocomplete dropdown, or `!` to run a shell command.
 
 ### Music
 
+Playback uses Windows MCI, macOS AVAudioPlayer or Linux GStreamer 1.0. Linux needs the playback, MP3 decoder and audio output plugins (on Ubuntu, install `gstreamer1.0-plugins-base`, `gstreamer1.0-plugins-good` and an output such as `gstreamer1.0-pulseaudio`). Bundled tracks use temporary MP3 files during playback. Local tracks play directly from `~/.mandocode/music/<genre>/`.
+
 | Command | What it does |
 |---------|--------------|
 | `/music` | Start playing music |
@@ -415,6 +421,18 @@ For MCP, choose **+MCP Server**, select stdio or HTTP, fill in the executable/UR
 For Skills, **Install** accepts a Git repository URL, local ZIP archive, or folder containing one or more `SKILL.md` directories. It copies the skill's bundled files, skips existing names, and does not alter project skills. **+Skill** offers Write Manually or Create with AI. Manual creation and Edit provide name, description, and instructions fields; AI creation takes a task description and authoring model before generating a draft. Review the Instructions before **Save**. Form actions are Save, Cancel, and Refine with AI. Cancel immediately discards the draft and returns to the list, as it does when creating or editing MCP servers. Authoring uses a separate conversation with no tools and leaves the agent's conversation and model unchanged.
 
 Skills use the same enable/disable convention as Desktop (`SKILL.md` / `SKILL.md.disabled`). Removing a skill moves it into `.trash` inside your user skills directory, with its recovery path shown in Details. Shared changes wait until other agents finish their requests and close their settings menus. Project skills keep their existing precedence over user skills.
+
+### Connecting to Ollama on startup
+
+If you have configured an ACP agent, MandoCode asks the first time it starts a native agent whether to connect to Ollama right away. Without ACP agents every agent needs Ollama, so it connects at startup without asking. Change the answer in `/config` → **Connect to Ollama on startup**, or with `/config set ollamaStartup <value>`:
+
+| Value | Behavior |
+|-------|----------|
+| `always` | Check the connection at startup and start `ollama serve` if it isn't running. |
+| `when-needed` | Send nothing and start nothing at startup. Connect on the first request to a native agent, or on `/retry` and `/ollama-serve`. The first-run setup wizard is skipped; `/setup` still opens it. |
+| `ask` | Ask on every start. |
+
+Panes that run an ACP agent never need Ollama.
 
 ### Setup vs config vs model
 
@@ -746,6 +764,8 @@ When the AI writes or deletes a file, MandoCode intercepts the operation and sho
 | **Deny** | Reject the change, the AI is told it was denied |
 | **Provide new instructions** | Redirect the AI with custom feedback |
 
+Press **Esc** to deny. If you start typing while the prompt is open, the selection moves off Approve (to new instructions, or to Deny where those are not offered), so Enter cannot approve by accident.
+
 For **new files**, "don't ask again" sets a **global bypass** — all future writes and deletes are auto-approved for the session. For **existing files**, the bypass is **per-file**.
 
 Even when auto-approved, diffs are still rendered so you can follow along.
@@ -1063,9 +1083,8 @@ See the [component guide](src/MandoCode/Components/README.md), [pane architectur
 | [Microsoft.Extensions.AI](https://github.com/dotnet/extensions) 10.9.0 | Provider-agnostic chat/tool abstractions underneath Agent Framework |
 | [OllamaSharp](https://github.com/awaescher/OllamaSharp) 5.4.30 | Ollama model integration |
 | [ModelContextProtocol](https://github.com/modelcontextprotocol/csharp-sdk) 2.2.0 | Native MCP integrations and the ACP collaboration bridge |
-| [RazorConsole.Core](https://github.com/RazorConsole/RazorConsole) 0.7.0 | Terminal UI with Razor components |
+| [RazorConsole.Core](https://github.com/RazorConsole/RazorConsole) 1.0.0-alpha.20261218-201528 (1.0 prerelease) | Terminal UI with Razor components |
 | [Markdig](https://github.com/xoofx/markdig) 1.5.1 | Markdown parsing |
-| [NAudio](https://github.com/naudio/NAudio) 2.2.1 | Audio playback |
 | [HtmlAgilityPack](https://html-agility-pack.net/) 1.12.4 | HTML parsing for web search |
 | [FileSystemGlobbing](https://www.nuget.org/packages/Microsoft.Extensions.FileSystemGlobbing) 10.0.14 | Glob pattern matching |
 | [YamlDotNet](https://github.com/aaubry/YamlDotNet) 18.1.0 | Skill/config YAML parsing |

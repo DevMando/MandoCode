@@ -1,15 +1,20 @@
 @namespace MandoCode.Components
+@using RazorConsole.Components
+@using RazorConsole.Core.Layout
 @using RazorConsole.Core.Rendering
-@inject ScrollableLayoutCoordinator LayoutCoordinator
 @inject RazorConsole.Core.Focus.FocusManager Focus
+@inject IServiceProvider Services
 @implements IDisposable
 
-<view-height-scrollable data-lines-to-render="0" data-offset="@(_following ? int.MaxValue : _offset)" data-scroll-id="@_scrollId">
-    <div @key="_focusKey" data-vnode-hook="@_focusKey" data-focus-key="@_focusKey" data-focusable="@(Pane is null || Pane.Active)" data-focus-order="1" data-input-managed="true" data-manage-tab="@(Pane?.ExplorerFocus?.Active == true ? "true" : "false")" @onkeydown="HandleKey" @onwheel="HandleWheel">
+@* The layout engine owns the scroll position: the wheel, follow-the-end and clamping repaint
+   without a Blazor render, so a long transcript is not re-rendered just to move the view. *@
+<Box Overflow="OverflowMode.Scroll" FillWidth="true" FillHeight="true" ScrollId="@_scrollId" Controller="@_scroll"
+     StickToBottom="@_followEnd" Scrollbar="@NoScrollbar" data-vnode-hook="@_scrollId">
+    <div @key="_focusKey" data-vnode-hook="@_focusKey" data-focus-key="@_focusKey" data-focusable="@(Pane is null || Pane.Active)" data-focus-order="1" data-input-managed="true" data-manage-tab="@(Pane?.ExplorerFocus?.Active == true ? "true" : "false")" data-measure-pass="@_measurePass" @onkeydown="HandleKey">
         @Header
         <ConversationTranscript Entries="_visibleEntries" Details="_details" OnAgentToggle="ToggleExchange" OnToolToggle="ToggleTools" />
     </div>
-</view-height-scrollable>
+</Box>
 
 @code {
     [CascadingParameter] public AgentPane? Pane { get; set; }
@@ -17,8 +22,21 @@
     [Parameter] public IReadOnlyList<TuiEntry> Entries { get; set; } = Array.Empty<TuiEntry>();
     private readonly string _focusKey = "conversation-" + Guid.NewGuid().ToString("N");
     private readonly string _scrollId = Guid.NewGuid().ToString("N");
-    private int _offset;
-    private bool _following = true;
+    private static readonly ScrollbarSettings NoScrollbar = new(visibility: ScrollbarVisibility.Never);
+    private readonly ScrollController _scroll = new();
+    // Bound to StickToBottom. The engine releases following when the user scrolls up and resumes it at
+    // the end; this only turns it off while output is pinned (PinNextOutput) or a saved position is restored.
+    private bool _followEnd = true;
+    // A row to bring to the top once it exists: the start of pinned output, or a restored position.
+    private int? _target;
+    private bool _pinned;
+    // The last position this component set, to tell content growth from the user scrolling away.
+    private int _applied;
+    // Changing it gives the renderer a new frame to lay out, which re-measures the next batch of blocks
+    // that a resize left waiting (TranscriptMeasureCache).
+    private int _measurePass;
+    private int _measureQueued;
+    private TranscriptMeasureCache? _measurements;
     private TuiEntry[] _visibleEntries = [];
     private IReadOnlyList<TuiEntry>? _partitionedEntries;
     private IReadOnlyDictionary<AgentExchange, TuiEntry[]> _details = new Dictionary<AgentExchange, TuiEntry[]>();
@@ -43,8 +61,37 @@
     }
     protected override void OnInitialized()
     {
-        if (Pane?.PresentationState.GetValueOrDefault("scroll") is ValueTuple<int, bool> saved)
-            (_offset, _following) = saved;
+        if (Pane?.PresentationState.GetValueOrDefault("scroll") is ValueTuple<int, bool> saved && !saved.Item2)
+        {
+            _followEnd = false;
+            _target = saved.Item1;
+        }
+        _scroll.MetricsChanged += OnMetricsChanged;
+        _measurements = (TranscriptMeasureCache?)Services.GetService(typeof(TranscriptMeasureCache));
+        if (_measurements is not null)
+        {
+            _measurements.MeasurementPending += OnMeasurementPending;
+            _measurements.HeightChangedAbove += OnHeightChangedAbove;
+        }
+    }
+    private bool Shows(TuiSession session) => Pane is null || ReferenceEquals(Pane.Session, session);
+    private void OnMeasurementPending(TuiSession session)
+    {
+        if (!Shows(session) || Interlocked.Exchange(ref _measureQueued, 1) == 1) return;
+        _ = InvokeAsync(() =>
+        {
+            Volatile.Write(ref _measureQueued, 0);
+            _measurePass++;
+            StateHasChanged();
+        });
+    }
+    // Raised while the transcript is laid out, before the scroll offset is applied, so the correction shows
+    // in the same frame. Following the end needs none: the engine keeps the last row in view.
+    private void OnHeightChangedAbove(TuiSession session, int rows)
+    {
+        if (!Shows(session) || !_scroll.IsAttached || _scroll.Metrics.IsAtEnd) return;
+        _applied += rows;
+        _ = _scroll.ScrollByAsync(rows);
     }
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
@@ -58,21 +105,20 @@
     }
     public void Scroll(string key)
     {
-        var maximum = LayoutCoordinator.GetMaxOffset(_scrollId);
-        if (maximum == int.MaxValue) return;
-        var current = _following ? maximum : _offset;
-        var page = Math.Max(1, (Pane?.Height ?? SafeHeight) / 2);
+        if (!_scroll.IsAttached) return;
+        var metrics = _scroll.Metrics;
+        var page = Math.Max(1, (metrics.ViewportHeight > 0 ? metrics.ViewportHeight : Pane?.Height ?? SafeHeight) / 2);
         var next = key switch
         {
-            "PageUp" => current - page,
-            "PageDown" => current + page,
-            "ArrowUp" or "UpArrow" => current - 1,
-            "ArrowDown" or "DownArrow" => current + 1,
+            "PageUp" => metrics.Top - page,
+            "PageDown" => metrics.Top + page,
+            "ArrowUp" or "UpArrow" => metrics.Top - 1,
+            "ArrowDown" or "DownArrow" => metrics.Top + 1,
             "Home" => 0,
-            "End" => maximum,
-            _ => current,
+            "End" => metrics.MaxTop,
+            _ => metrics.Top,
         };
-        SetOffset(next, maximum);
+        if (next != metrics.Top) ScrollTo(next);
     }
     private void HandleKey(KeyboardEventArgs key)
     {
@@ -80,21 +126,84 @@
         if (Pane is not null && Pane.Workspace.Key(Pane, key)) return;
         Scroll(key.Key);
     }
-    private void HandleWheel(WheelEventArgs wheel)
+    public void ScrollBy(int lines)
     {
-        var maximum = LayoutCoordinator.GetMaxOffset(_scrollId);
-        if (maximum != int.MaxValue) SetOffset((_following ? maximum : _offset) + (int)wheel.DeltaY, maximum);
+        if (_scroll.IsAttached) ScrollTo(_scroll.Metrics.Top + lines);
     }
-    private void SetOffset(int offset, int maximum)
+    /// <summary>Call before appending a long reference: the view then starts where the new output
+    /// starts instead of following it to its end. The engine clamps the offset if it all fits.</summary>
+    public void PinNextOutput()
     {
-        _offset = Math.Clamp(offset, 0, maximum);
-        _following = _offset == maximum;
+        if (!_scroll.IsAttached) return;
+        var metrics = _scroll.Metrics;
+        _target = metrics.ContentHeight;
+        _applied = metrics.Top;
+        _pinned = true;
+        _followEnd = false;
         StateHasChanged();
+    }
+    /// <summary>Follow new output again after <see cref="PinNextOutput"/>, unless the user has scrolled since.</summary>
+    public void Unpin()
+    {
+        if (!_pinned) return;
+        _pinned = false;
+        _target = null;
+        _followEnd = true;
+        StateHasChanged();
+    }
+    private void ScrollTo(int top)
+    {
+        // Moving the view by hand cancels a pinned or restored position.
+        _target = null;
+        _pinned = false;
+        _ = _scroll.ScrollToAsync(top);
+        ResumeFollowingAtEnd(_scroll.Metrics);
+    }
+    // Raised from layout, on any thread, whenever the content or viewport size or the position changes.
+    private void OnMetricsChanged(ScrollViewMetrics metrics)
+    {
+        // A pinned or restored row may be below the end until its content has been laid out, and the
+        // engine clamps to what exists, so the target is applied again as the content grows.
+        if (_target is { } target)
+        {
+            var reachable = Math.Min(target, metrics.MaxTop);
+            if (metrics.Top == reachable)
+            {
+                _applied = metrics.Top;
+                if (!_pinned && metrics.MaxTop >= target) _target = null;
+                return;
+            }
+            if (metrics.Top == _applied || _scroll.Metrics.ViewportHeight == 0)
+            {
+                _applied = reachable;
+                _ = _scroll.ScrollToAsync(target);
+                return;
+            }
+            // The position moved without this component: the user scrolled, so stop holding it.
+            _target = null;
+            _pinned = false;
+        }
+        ResumeFollowingAtEnd(metrics);
+    }
+    private void ResumeFollowingAtEnd(ScrollViewMetrics metrics)
+    {
+        if (_followEnd || _target is not null || !metrics.IsAtEnd || metrics.ViewportHeight == 0) return;
+        _followEnd = true;
+        _ = InvokeAsync(StateHasChanged);
     }
     private static int SafeHeight { get { try { return Math.Max(12, Console.WindowHeight); } catch { return 24; } } }
     public void Dispose()
     {
-        if (Pane is not null) Pane.PresentationState["scroll"] = (_offset, _following);
-        LayoutCoordinator.Remove(_scrollId);
+        _scroll.MetricsChanged -= OnMetricsChanged;
+        if (_measurements is not null)
+        {
+            _measurements.MeasurementPending -= OnMeasurementPending;
+            _measurements.HeightChangedAbove -= OnHeightChangedAbove;
+        }
+        if (Pane is not null && _scroll.IsAttached)
+        {
+            var metrics = _scroll.Metrics;
+            Pane.PresentationState["scroll"] = (metrics.Top, _followEnd && metrics.IsAtEnd);
+        }
     }
 }

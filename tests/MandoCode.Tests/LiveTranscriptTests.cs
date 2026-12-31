@@ -4,8 +4,10 @@ using MandoCode.Models;
 using MandoCode.Services;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Rendering;
+using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.DependencyInjection;
 using RazorConsole.Core;
+using RazorConsole.Core.Input;
 using RazorConsole.Core.Rendering;
 using RazorConsole.Core.Vdom;
 using Xunit;
@@ -31,7 +33,7 @@ public sealed class LiveTranscriptTests
         session.AppendSpaced(new Spectre.Console.Text("Final user answer"));
         var group = Assert.Single(session.Snapshot().Entries, e => e.AgentActivity is not null).AgentActivity!;
         var type = typeof(RazorConsole.Core.Focus.FocusManager).Assembly.GetType("RazorConsole.Core.Rendering.ConsoleRenderer")!;
-        var instance = ActivatorUtilities.CreateInstance(services, type, new ConsoleAppOptions { RenderingPipeline = RazorConsoleRenderingPipeline.WidgetLayout });
+        var instance = ActivatorUtilities.CreateInstance(services, type);
         await using var renderer = (IAsyncDisposable)instance;
         Host host = null!;
         var mount = type.GetMethods().Single(m => m.Name == "MountComponentAsync" && m.IsGenericMethodDefinition);
@@ -55,7 +57,7 @@ public sealed class LiveTranscriptTests
             var ids = Flatten(root).Where(n => n.Attributes.ContainsKey("data-transcript-entry")).Select(n => n.Attributes["data-transcript-entry"]).ToArray();
             Assert.Equal(group.Expanded ? (i >= 3 ? 65 : 64) : 61, ids.Length);
             Assert.Equal(ids.Length, ids.Distinct().Count());
-            var renderable = (Spectre.Console.Rendering.IRenderable)snapshot.GetType().GetProperty("Renderable")!.GetValue(snapshot)!;
+            var renderable = WidgetRendererHarness.Paint(snapshot);
             using var writer = new StringWriter();
             var console = Spectre.Console.AnsiConsole.Create(new Spectre.Console.AnsiConsoleSettings { Out = new Spectre.Console.AnsiConsoleOutput(writer), Ansi = Spectre.Console.AnsiSupport.No });
             console.Profile.Width = 100;
@@ -67,12 +69,161 @@ public sealed class LiveTranscriptTests
             Assert.True(frame.Split("Late delivery acknowledgement", StringSplitOptions.None).Length <= 2, frame);
             await dispatcher.InvokeAsync(() => host.View.Scroll("End"));
             snapshot = refresh.Invoke(instance, null)!;
-            renderable = (Spectre.Console.Rendering.IRenderable)snapshot.GetType().GetProperty("Renderable")!.GetValue(snapshot)!;
+            renderable = WidgetRendererHarness.Paint(snapshot);
             writer.GetStringBuilder().Clear();
             console.Write(renderable);
             if (group.Expanded) Assert.Contains("Unique weather request", writer.ToString());
         }
     }
+    [Theory]
+    [InlineData(2)]
+    [InlineData(60)]
+    public async Task PinnedOutputIsShownFromItsBeginningUntilUnpinned(int earlierLines)
+    {
+        var registrations = new ServiceCollection().AddLogging();
+        registrations.AddRazorConsoleServices();
+        Program.RegisterAgentServices(registrations, new MandoCodeConfig { AllowPersistence = false }, Path.GetTempPath());
+        var assembly = typeof(TerminalMouseEvent).Assembly;
+        var monitor = assembly.GetType("RazorConsole.Core.Rendering.TerminalMonitor", true)!;
+        registrations.AddSingleton(monitor, Activator.CreateInstance(monitor, BindingFlags.Instance | BindingFlags.NonPublic,
+            null, [100, 24], null)!);
+        await using var services = registrations.BuildServiceProvider();
+        var session = services.GetRequiredService<TuiSession>();
+        for (var line = 0; line < earlierLines; line++) session.Append(new Spectre.Console.Text($"Earlier line {line}."));
+        ChatHost chat = null!;
+        var renderer = services.GetRequiredService(assembly.GetType("RazorConsole.Core.Rendering.ConsoleRenderer", true)!);
+        var mount = renderer.GetType().GetMethods().Single(m => m.Name == "MountComponentAsync" && m.IsGenericMethodDefinition);
+        var parameters = ParameterView.FromDictionary(new Dictionary<string, object?> { ["Ready"] = (Action<ChatHost>)(value => chat = value) });
+        await (Task)mount.MakeGenericMethod(typeof(ChatHost)).Invoke(renderer, [parameters, CancellationToken.None])!;
+        var refresh = renderer.GetType().GetMethod("RefreshSnapshot", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        var dispatcher = (Dispatcher)renderer.GetType().GetProperty("Dispatcher")!.GetValue(renderer)!;
+        VNode Transcript() => Flatten(WidgetRendererHarness.Root(refresh.Invoke(renderer, null)!))
+            .Single(n => n.Attributes.ContainsKey("data-scroll-id"));
+        RazorConsole.Core.Layout.ScrollLayoutInfo Scroll() => WidgetRendererHarness.ScrollOf(services, refresh.Invoke(renderer, null)!, Transcript().Attributes["data-scroll-id"])!;
+        Scroll();
+        var shell = (ChatShell)typeof(ChatHost).GetField("_shell", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(chat)!;
+        await dispatcher.InvokeAsync(shell.PinNextOutput);
+        for (var line = 0; line < 80; line++) session.Append(new Spectre.Console.Text($"Help line {line}."));
+        await Task.Delay(400);
+
+        var offset = Scroll().Top;
+        // The view starts at the end of the earlier lines: the first help line, not the last.
+        Assert.Equal(earlierLines, offset);
+        Assert.True(Scroll().ContentHeight - Scroll().ViewportHeight > offset);
+
+        await dispatcher.InvokeAsync(shell.Unpin);
+        await Task.Delay(100);
+        var followed = Scroll();
+        Assert.Equal(followed.ContentHeight - followed.ViewportHeight, followed.Top);
+    }
+
+    [Fact]
+    public async Task ConversationShortcutsAndWheelScrollWithoutChangingPromptHistory()
+    {
+        var registrations = new ServiceCollection().AddLogging();
+        registrations.AddRazorConsoleServices();
+        Program.RegisterAgentServices(registrations, new MandoCodeConfig { AllowPersistence = false }, Path.GetTempPath());
+
+        // Use the same renderer for layout, mouse hit testing and event dispatch.
+        var assembly = typeof(TerminalMouseEvent).Assembly;
+        var monitor = assembly.GetType("RazorConsole.Core.Rendering.TerminalMonitor", true)!;
+        registrations.AddSingleton(monitor, Activator.CreateInstance(monitor, BindingFlags.Instance | BindingFlags.NonPublic,
+            null, [100, 24], null)!);
+        await using var services = registrations.BuildServiceProvider();
+        var session = services.GetRequiredService<TuiSession>();
+        for (var i = 0; i < 60; i++) session.Append(new Spectre.Console.Text($"Transcript line {i}"));
+        var input = services.GetRequiredService<InputStateMachine>();
+        input.SubmitInput("/help");
+        input.BeginNewInput();
+        Assert.True(input.HasHistory);
+        ChatHost chat = null!;
+        var renderer = services.GetRequiredService(assembly.GetType("RazorConsole.Core.Rendering.ConsoleRenderer", true)!);
+        var mount = renderer.GetType().GetMethods().Single(m => m.Name == "MountComponentAsync" && m.IsGenericMethodDefinition);
+        var parameters = ParameterView.FromDictionary(new Dictionary<string, object?> { ["Ready"] = (Action<ChatHost>)(value => chat = value) });
+        await (Task)mount.MakeGenericMethod(typeof(ChatHost)).Invoke(renderer, [parameters, CancellationToken.None])!;
+        var mouse = services.GetRequiredService(assembly.GetType("RazorConsole.Core.Input.MouseEventManager", true)!);
+        var refresh = renderer.GetType().GetMethod("RefreshSnapshot", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        VNode Transcript() => Flatten(WidgetRendererHarness.Root(refresh.Invoke(renderer, null)!))
+            .Single(n => n.Attributes.ContainsKey("data-scroll-id"));
+        Task Wheel(int y, int delta) => (Task)mouse.GetType().GetMethod("HandleAsync")!.Invoke(mouse,
+            [new TerminalMouseEvent(TerminalMouseKind.Wheel, 8, y, DeltaY: delta), CancellationToken.None])!;
+
+        var viewport = Transcript();
+        RazorConsole.Core.Layout.ScrollLayoutInfo Scroll() => WidgetRendererHarness.ScrollOf(services, refresh.Invoke(renderer, null)!, viewport.Attributes["data-scroll-id"])!;
+        var maximum = Scroll().ContentHeight - Scroll().ViewportHeight;
+        // Following the end shows the last row; the engine keeps it there while the content grows.
+        const int End = int.MaxValue;
+        void Offset(int expected) => Assert.Equal(expected == End ? maximum : expected, Scroll().Top);
+        Assert.InRange(maximum, 7, 1000);
+        await Wheel(22, -3); // prompt
+        Offset(maximum - 3);
+        await Wheel(5, -3); // transcript
+        Offset(maximum - 6);
+        await Wheel(5, 3);
+        Offset(maximum - 3);
+        await Wheel(22, 3);
+        Offset(End);
+
+        var dispatcher = (Dispatcher)renderer.GetType().GetProperty("Dispatcher")!.GetValue(renderer)!;
+        const BindingFlags flags = BindingFlags.NonPublic | BindingFlags.Instance;
+        var preview = typeof(PromptInput).GetMethod("PreviewKey", flags)!;
+        var composer = (PromptComposerState)typeof(PromptInput).GetField("_composer", flags)!.GetValue(chat.Prompt)!;
+        Task Key(string key, bool alt = false, bool ctrl = false) => dispatcher.InvokeAsync(async () =>
+        {
+            var args = new KeyboardEventArgs { Key = key, AltKey = alt, CtrlKey = ctrl };
+            Assert.True(await (Task<bool>)preview.Invoke(chat.Prompt, [args])!);
+        });
+        var layout = services.GetRequiredService<IVNodeLayoutAccessor>().GetLayoutByVNodeIdOrDefault(viewport.ID);
+        var half = layout?.Height / 2 ?? 0;
+        Assert.InRange(half, 1, 11);
+
+        await Key("ArrowUp");
+        Offset(maximum - 1);
+        await Key("ArrowDown");
+        Offset(End);
+        await Key("Home", ctrl: true);
+        Offset(0);
+        await Key("UpArrow");
+        Offset(0);
+        await Key("PageDown");
+        Offset(half);
+        await Key("PageUp");
+        Offset(0);
+        await Key("DownArrow");
+        Offset(1);
+        await Key("End", ctrl: true);
+        Offset(End);
+
+        Assert.Equal("unfinished draft", composer.Buffer.Text);
+        await Key("ArrowUp", alt: true);
+        Assert.Equal("/help", composer.Buffer.Text);
+        await Key("ArrowDown", alt: true);
+        Assert.Equal("unfinished draft", composer.Buffer.Text);
+        Offset(End);
+    }
+
+    public sealed class ChatHost : ComponentBase
+    {
+        [Parameter] public Action<ChatHost> Ready { get; set; } = default!;
+        private ChatShell _shell = default!;
+        public PromptInput Prompt { get; private set; } = default!;
+        protected override void OnInitialized() => Ready(this);
+        protected override void BuildRenderTree(RenderTreeBuilder builder)
+        {
+            builder.OpenComponent<ChatShell>(0);
+            builder.AddAttribute(1, "Footer", (RenderFragment)(footer =>
+            {
+                footer.OpenComponent<PromptInput>(0);
+                footer.AddAttribute(1, "InitialValue", "unfinished draft");
+                footer.AddAttribute(2, "OnScroll", EventCallback.Factory.Create<string>(this, key => _shell.Scroll(key)));
+                footer.AddComponentReferenceCapture(3, value => Prompt = (PromptInput)value);
+                footer.CloseComponent();
+            }));
+            builder.AddComponentReferenceCapture(2, value => _shell = (ChatShell)value);
+            builder.CloseComponent();
+        }
+    }
+
     public sealed class Host : ComponentBase
     {
         [Parameter] public TuiSession Session { get; set; } = default!;

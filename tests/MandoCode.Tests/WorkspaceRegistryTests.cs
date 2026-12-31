@@ -51,7 +51,7 @@ public class WorkspaceRegistryTests
         for (var i = 0; i < count; i++) registry.Active.Add();
         var selected = registry.Active.SelectedPane!;
         var rendererType = typeof(RazorConsole.Core.Focus.FocusManager).Assembly.GetType("RazorConsole.Core.Rendering.ConsoleRenderer")!;
-        var instance = ActivatorUtilities.CreateInstance(services, rendererType, new ConsoleAppOptions { RenderingPipeline = RazorConsoleRenderingPipeline.WidgetLayout });
+        var instance = ActivatorUtilities.CreateInstance(services, rendererType);
         await using var renderer = (IAsyncDisposable)instance;
         RenderFragment<AgentPane> body = pane => builder =>
         {
@@ -76,14 +76,16 @@ public class WorkspaceRegistryTests
         Assert.Equal(selected.FocusKey, menu.Attributes["data-focus-key"]);
         Assert.Equal(selected.FocusKey, menu.Key);
         var focus = services.GetRequiredService<RazorConsole.Core.Focus.FocusManager>();
-        typeof(RazorConsole.Core.Focus.FocusManager).GetMethod("UpdateFocusTargets", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(focus, new[] { snapshot });
+        WidgetRendererHarness.DeliverRender(focus, snapshot);
         await focus.FocusAsync(selected.FocusKey!);
         Assert.True(focus.IsFocused(menu.Key!));
-        var handler = menu.Events.Single(evt => evt.Name == "onkeydown").HandlerId;
-        // Choose "View current configuration" in the actual /config menu.
-        var dispatch = rendererType.GetMethod("DispatchEventAsync", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic, new[] { typeof(ulong), typeof(EventArgs) })!;
-        await (Task)dispatch.Invoke(instance, new object[] { handler, new Microsoft.AspNetCore.Components.Web.KeyboardEventArgs { Key = "ArrowDown" } })!;
-        await (Task)dispatch.Invoke(instance, new object[] { handler, new Microsoft.AspNetCore.Components.Web.KeyboardEventArgs { Key = "Enter" } })!;
+        // Choose "View current configuration" in the actual /config menu. The renderer resolves the
+        // menu's key handler in its latest render, as it does for terminal input.
+        Func<VNode?, ulong?> handler = latest => latest is null ? null
+            : Flatten(latest).FirstOrDefault(node => node.ID == menu.ID)?.Events.Where(evt => evt.Name == "onkeydown").Select(evt => (ulong?)evt.HandlerId).FirstOrDefault();
+        var dispatch = rendererType.GetMethod("DispatchEventAsync", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic, new[] { typeof(Func<VNode?, ulong?>), typeof(EventArgs) })!;
+        Assert.True(await (Task<bool>)dispatch.Invoke(instance, new object[] { handler, new Microsoft.AspNetCore.Components.Web.KeyboardEventArgs { Key = "ArrowDown" } })!);
+        Assert.True(await (Task<bool>)dispatch.Invoke(instance, new object[] { handler, new Microsoft.AspNetCore.Components.Web.KeyboardEventArgs { Key = "Enter" } })!);
         await pending!.WaitAsync(TimeSpan.FromSeconds(3));
         Assert.Same(selected, registry.Active.SelectedPane);
         Assert.True(selected.Active);
@@ -449,8 +451,7 @@ public class WorkspaceRegistryTests
         var tests = registry.Add("Tests");
         for (var i = 1; i < 4; i++) tests.Add();
         var rendererType = typeof(RazorConsole.Core.Focus.FocusManager).Assembly.GetType("RazorConsole.Core.Rendering.ConsoleRenderer")!;
-        var instance = ActivatorUtilities.CreateInstance(services, rendererType,
-            new ConsoleAppOptions { RenderingPipeline = RazorConsoleRenderingPipeline.WidgetLayout });
+        var instance = ActivatorUtilities.CreateInstance(services, rendererType);
         await using var renderer = (IAsyncDisposable)instance;
         RenderFragment<AgentPane> body = pane => builder =>
         {
@@ -759,8 +760,7 @@ public class WorkspaceRegistryTests
     {
         await using var services = Services();
         var rendererType = typeof(RazorConsole.Core.Focus.FocusManager).Assembly.GetType("RazorConsole.Core.Rendering.ConsoleRenderer")!;
-        var instance = ActivatorUtilities.CreateInstance(services, rendererType,
-            new ConsoleAppOptions { RenderingPipeline = RazorConsoleRenderingPipeline.WidgetLayout });
+        var instance = ActivatorUtilities.CreateInstance(services, rendererType);
         await using var renderer = (IAsyncDisposable)instance;
         var mount = rendererType.GetMethods(BindingFlags.Public | BindingFlags.Instance)
             .Single(m => m.Name == "MountComponentAsync" && m.IsGenericMethodDefinition);

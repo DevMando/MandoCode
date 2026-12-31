@@ -47,7 +47,7 @@ public sealed class FrameBufferedOutputTests
     }
 
     [Fact]
-    public void ActualLiveCanvasDeliversLargeToBlankTransitionInOneWrite()
+    public async Task ActualTerminalDeliversLargeToBlankTransitionInOneWrite()
     {
         var terminal = new CountingWriter();
         var console = AnsiConsole.Create(new AnsiConsoleSettings { Out = new AnsiConsoleOutput(terminal), Ansi = AnsiSupport.Yes });
@@ -55,24 +55,31 @@ public sealed class FrameBufferedOutputTests
         console.Profile.Height = 40;
         console.Profile.Capabilities.Ansi = true;
         var original = console.Profile.Out;
-        var canvasType = typeof(ConsoleAppOptions).Assembly.GetType("RazorConsole.Core.LiveDisplayCanvas")!;
-        using var canvas = (IDisposable)Activator.CreateInstance(canvasType, new ConsoleLiveDisplayOptions
+        // RazorConsole's own console backend, as the app host creates it for AnsiConsole.Console.
+        var terminalType = typeof(ConsoleAppOptions).Assembly.GetType("RazorConsole.Core.Rendering.AnsiTerminal", true)!;
+        await using var output = (RazorConsole.Core.Rendering.ITerminal)Activator.CreateInstance(terminalType, new ConsoleLiveDisplayOptions
         {
             EnableSynchronizedUpdates = true,
             UseAlternateScreenBuffer = true
-        }, console)!;
-        var update = canvasType.GetMethod("UpdateTarget")!;
-        var occupied = new Text(string.Join('\n', Enumerable.Range(0, 38).Select(i => $"Occupied pane row {i}")));
-        update.Invoke(canvas, [occupied]);
+        }, console, null, null, false)!;
+        var sequence = 0L;
+        RazorConsole.Core.Rendering.TerminalFrame Frame(bool occupied)
+        {
+            var canvas = new RazorConsole.Core.Layout.TerminalCanvas(100, 40);
+            if (occupied)
+                for (var row = 0; row < 38; row++) canvas.Write(0, row, $"Occupied pane row {row}");
+            return new RazorConsole.Core.Rendering.TerminalFrame(canvas, ++sequence);
+        }
+        await output.PresentAsync(Frame(occupied: true));
         terminal.Writes.Clear();
-        update.Invoke(canvas, [new Text("")]);
+        await output.PresentAsync(Frame(occupied: false));
         Assert.True(terminal.Writes.Count > 1);
         var unbufferedFrame = string.Concat(terminal.Writes);
-        update.Invoke(canvas, [occupied]);
+        await output.PresentAsync(Frame(occupied: true));
         using (FrameBufferedOutput.Attach(console))
         {
             terminal.Writes.Clear();
-            update.Invoke(canvas, [new Text("")]);
+            await output.PresentAsync(Frame(occupied: false));
             var frame = Assert.Single(terminal.Writes);
             Assert.StartsWith(FrameBufferedOutput.FrameWriter.Begin, frame);
             Assert.EndsWith(FrameBufferedOutput.FrameWriter.End, frame);

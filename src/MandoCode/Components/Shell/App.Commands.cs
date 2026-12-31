@@ -121,6 +121,7 @@ public partial class App
         {
             // Append separate entries to the selected pane so the complete reference
             // remains scrollable even when it is taller than the terminal viewport.
+            await InvokeAsync(() => _chatShell?.PinNextOutput());
             using var helpOutput = Pane is null ? null : TuiConsole.Enter(Pane.Session);
             CliReferenceCommands.ShowHelp(Config);
             return CliCommandResult.Continue;
@@ -237,9 +238,10 @@ public partial class App
             // Re-probe after the flow so /setup can also recover the connection state.
             var probe = await OllamaSetupHelper.ProbeAsync(Config.OllamaEndpoint);
             _isConnected = probe.Ok;
+            EndConnectionDeferral();
             if (_isConnected)
             {
-                await ValidateCurrentModelAsync();
+                await PrepareConnectedAgentAsync();
             }
             await InvokeAsync(StateHasChanged);
             return CliCommandResult.Continue;

@@ -80,6 +80,7 @@
               OllamaEndpoint="@Config.OllamaEndpoint"
               ConnectionChecked="@_connectionChecked"
               IsConnected="@_isConnected"
+              ConnectionDeferred="@_connectionDeferred"
               OnboardingStatus="@_onboardingStatus"
               ModelWarning="@_modelWarning"
               UpdateNotice="@_updateNotice"
@@ -154,6 +155,7 @@
     }
     <ApprovalSelect Options="@_approvalMenuOptions"
                     InitialIndex="@ApprovalMenu.InitialIndex"
+                    TypingIndex="@ApprovalMenu.TypingIndex"
                     OnSubmit="HandleApprovalMenuSubmit"
                     OnCancel="HandleApprovalMenuCancel"
                     OnScroll="HandleApprovalPreviewScroll" />
@@ -176,7 +178,20 @@
                Expand="true"
                FocusOrder="0" />
 }
-@if (_showWizardSelect)
+@if (_showWizardSelect && _startupQuestionOpen)
+{
+    <RazorConsole.Components.ModalWindow IsOpened="true">
+        <Panel Title="Connect to Ollama on startup?" Border="BoxBorder.Rounded" BorderColor="@PaneColors.For(Pane, Color.DeepSkyBlue1)">
+            <Rows>
+                <Markup Content="Only native agents need Ollama. ACP agents work without it." Foreground="@PaneColors.For(Pane, Color.Grey62)" />
+                <Markup Content="You can change this later in /config." Foreground="@PaneColors.For(Pane, Color.Grey62)" />
+                <Markup Content=" " />
+                <ApprovalSelect Options="@_wizardSelectChoices" OnSubmit="HandleWizardSelectSubmit" />
+            </Rows>
+        </Panel>
+    </RazorConsole.Components.ModalWindow>
+}
+else if (_showWizardSelect)
 {
     @if (_wizardSelectTitle is not null)
     {
@@ -558,6 +573,20 @@
 
     private async Task InitializeConnectionAsync()
     {
+        var connectNow = await ResolveOllamaStartupAsync();
+        if (connectNow is null) return;
+        if (connectNow == false)
+        {
+            _connectionDeferred = true;
+            AI.DeferModelInspection = true;
+            _isConnected = false;   // also after leaving an ACP pane, which reports connected
+            _connectionChecked = true;
+            await InvokeAsync(StateHasChanged);
+            _ = CheckForUpdatesAsync();
+            return;
+        }
+        EndConnectionDeferral();
+
         // Probe with auto-heal — silently fixes a trailing slash on the configured URL
         // (the most common config-time foot-gun) before any wizard or warning fires.
         var probe = await OllamaSetupHelper.ProbeAsync(Config.OllamaEndpoint);
@@ -596,11 +625,7 @@
         _isConnected = probe.Ok;
         _connectionChecked = true;
 
-        if (_isConnected)
-        {
-            await ValidateCurrentModelAsync();
-            await InitializeMcpAsync();
-        }
+        if (_isConnected) await PrepareConnectedAgentAsync();
 
         // Re-render so the VDOM updates from /learn content to the ready state
         await InvokeAsync(StateHasChanged);
@@ -652,6 +677,7 @@
             var result = await _setupCompletion.Task;
             if (result.Connected && !string.IsNullOrEmpty(result.FinalModel))
             {
+                if (!result.Skipped) ModelDefaults.CompleteSetup(Config, result.FinalModel, AgentConfigs());
                 await AI.ReinitializeAsync(Config);
                 contextCleared = true;
             }
@@ -665,6 +691,10 @@
         if (forceInteractive && contextCleared && Snapshots.Pending is not null) await ShowSnapshots(false, true);
         else Snapshots.ClearPending();
     }
+    /// <summary>The configuration of every open agent, in all workspaces.</summary>
+    private IEnumerable<MandoCodeConfig> AgentConfigs() => Pane is null ? new[] { Config } :
+        (Pane.Workspace.Registry?.Workspaces.SelectMany(w => w.Panes) ?? Pane.Workspace.Panes)
+            .Select(p => p.Services.GetRequiredService<MandoCodeConfig>());
     private bool _setupOpen { get => _presentation.IsOpen(AgentPanel.Setup); set => _presentation.SetOpen(AgentPanel.Setup, value); }
     private TaskCompletionSource<OnboardingFlow.FlowResult>? _setupCompletion;
     private void SetupComplete(OnboardingFlow.FlowResult result) => _setupCompletion?.TrySetResult(result);
@@ -817,10 +847,7 @@
         AnsiConsole.MarkupLine($"[green]✓ Now using {Spectre.Console.Markup.Escape(modelTag)}.[/]");
         if (defaultChoice.StartsWith("Yes", StringComparison.Ordinal))
         {
-            var agents = Pane is null ? new[] { Config } :
-                (Pane.Workspace.Registry?.Workspaces.SelectMany(w => w.Panes) ?? Pane.Workspace.Panes)
-                    .Select(p => p.Services.GetRequiredService<MandoCodeConfig>());
-            ModelDefaults.Select(modelTag, agents);
+            ModelDefaults.Select(modelTag, AgentConfigs());
             AnsiConsole.MarkupLine("[dim]Default model updated for new agents.[/]");
         }
 
@@ -1326,10 +1353,7 @@
     private async Task SaveAgentDefaults(AgentSettingsDraft draft)
     {
         await SaveAgentSettings(draft);
-        var agents = Pane is null ? new[] { Config } :
-            (Pane.Workspace.Registry?.Workspaces.SelectMany(w => w.Panes) ?? Pane.Workspace.Panes)
-                .Select(p => p.Services.GetRequiredService<MandoCodeConfig>());
-        ModelDefaults.Promote(Config, agents);
+        ModelDefaults.Promote(Config, AgentConfigs());
     }
     private void GitDiscarded(string path)
     {
@@ -1549,6 +1573,7 @@
         if (_isProcessing || _inputTcs is null || _inputTcs.Task.IsCompleted) return;
         if (!string.IsNullOrWhiteSpace(input)) (Pane?.Session ?? TuiConsole.Current)?.AppendUserPrompt(input, Pane is null ? null : new CliAgentDirectory(Pane).All.Select(p => p.Name));
         _isProcessing = true;
+        _chatShell?.Unpin();
         _inputTcs.TrySetResult(input);
     }
 
@@ -1583,7 +1608,7 @@
         ApprovalMenu.Submit(value ?? string.Empty);
     }
 
-    /// <summary>Escape in an approval menu: only menus that opted in (ACP permission requests) are dismissed.</summary>
+    /// <summary>Escape in an approval menu: only menus that opted in (tool and ACP permission requests) are dismissed.</summary>
     private void HandleApprovalMenuCancel()
     {
         if (ApprovalMenu.CancelOnEscape) ApprovalMenu.Cancel();
@@ -2089,11 +2114,12 @@
         AnsiConsole.WriteLine();
         var probe = await RecoverOllamaConnectionAsync();
         _isConnected = probe.Ok;
+        EndConnectionDeferral();
 
         if (probe.Ok)
         {
             AnsiConsole.MarkupLine("[green]✓ Connected to Ollama![/]");
-            await ValidateCurrentModelAsync();
+            await PrepareConnectedAgentAsync();
         }
         else
         {
@@ -2144,10 +2170,11 @@
             PickModel = PickModelFromPromptAsync,
             Text = (title, initial, validate, secret) => WizardPromptTextCoreAsync(title, "", validate, initial, secret)
         };
-        var choice = await WizardPromptSelectCoreAsync("Configuration Options:", new[]
-        {
-            "Run configuration wizard", "View current configuration", "Agent naming", "Cancel"
-        }, silentChoice: "Cancel");
+        // The startup choice only matters to someone who also runs ACP agents; otherwise every agent needs Ollama.
+        var options = new List<string> { "Run configuration wizard", "View current configuration" };
+        if (Config.AcpAgents.Count > 0) options.Add("Connect to Ollama on startup");
+        options.AddRange(["Agent naming", "Cancel"]);
+        var choice = await WizardPromptSelectCoreAsync("Configuration Options:", options.ToArray(), silentChoice: "Cancel");
 
         switch (choice)
         {
@@ -2187,6 +2214,14 @@
                     AnsiConsole.MarkupLine("[dim]Pull the model or run /config again to select a different one.[/]");
                     AnsiConsole.WriteLine();
                 }
+                break;
+
+            case "Connect to Ollama on startup":
+                var startupChoice = await WizardPromptSelectCoreAsync($"Connect to Ollama on startup (current: {Config.DescribeOllamaStartup()}):",
+                    new[] { "Always: check and start Ollama at startup", "When needed: connect on the first request", "Ask every time", "Cancel" }, silentChoice: "Cancel");
+                if (startupChoice != "Cancel")
+                    await HandleConfigSetCommandAsync("ollamaStartup " + (startupChoice.StartsWith("Always", StringComparison.Ordinal) ? MandoCodeConfig.OllamaStartupAlways
+                        : startupChoice.StartsWith("When", StringComparison.Ordinal) ? MandoCodeConfig.OllamaStartupWhenNeeded : MandoCodeConfig.OllamaStartupAsk));
                 break;
 
             case "Agent naming":

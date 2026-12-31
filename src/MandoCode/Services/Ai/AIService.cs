@@ -322,13 +322,18 @@ public class AIService
     }
 
     /// <summary>
+    /// Set while the Ollama connection is put off, so rebuilding the agent sends no request.
+    /// </summary>
+    public bool DeferModelInspection { get; set; }
+
+    /// <summary>
     /// Reinitializes the AI service with a new configuration.
     /// Rebuilds the agent and tool registrations with the updated model and settings.
     /// </summary>
     public async Task ReinitializeAsync(MandoCodeConfig config)
     {
         _config = config;
-        if (_visionIdentity != ModelIdentity) await ValidateModelAsync();
+        if (!DeferModelInspection && _visionIdentity != ModelIdentity) await ValidateModelAsync();
         RebuildSystemPrompt();
         BuildAgent();
         await AttachMcpPluginsAsync();
@@ -345,7 +350,7 @@ public class AIService
     public async Task RefreshSettingsAsync(MandoCodeConfig config, CancellationToken cancellationToken = default)
     {
         _config = config;
-        if (_visionIdentity != ModelIdentity) await ValidateModelAsync();
+        if (!DeferModelInspection && _visionIdentity != ModelIdentity) await ValidateModelAsync();
         RebuildSystemPrompt();
 
         // The history-preserving path still has the OLD system prompt as message 0 —

@@ -27,6 +27,25 @@ public class AgentModelDefaultsTests
     }
 
     [Fact]
+    public void CompletedSetupBecomesTheDefaultForNewAgents()
+    {
+        // As at startup: the default is fixed from the built-in model before the wizard runs.
+        var global = new MandoCodeConfig { ModelName = "starter:cloud", DefaultAgentModel = "starter:cloud", AllowPersistence = false };
+        var defaults = new AgentModelDefaults(global);
+        var pane = new MandoCodeConfig { ModelName = "local:8b", DefaultAgentModel = "starter:cloud", OllamaEndpoint = "http://remote:11434", Temperature = 0.1 };
+        defaults.CompleteSetup(pane, "local:8b", new[] { pane });
+
+        var next = new MandoCodeConfig();
+        defaults.Apply(next);
+        Assert.Equal("local:8b", next.ModelName);
+        Assert.Equal("local:8b", pane.DefaultAgentModel);
+        Assert.Equal("http://remote:11434", global.OllamaEndpoint);
+        Assert.True(global.HasCompletedOnboarding);
+        // Only the model and connection are promoted, not the agent's other settings.
+        Assert.NotEqual(0.1, global.Temperature);
+    }
+
+    [Fact]
     public void GlobalConfigChangesUpdateOnlyTheRequestedDefaultField()
     {
         var global = new MandoCodeConfig { Temperature = 0.2, MaxTokens = 4096, AllowPersistence = false };

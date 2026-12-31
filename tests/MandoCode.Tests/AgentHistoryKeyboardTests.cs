@@ -65,18 +65,21 @@ public sealed class AgentHistoryKeyboardTests
         await renderer.Dispatcher.InvokeAsync(async () =>
         {
             ConversationHost host = null!;
-            await renderer.RenderComponentAsync<ConversationHost>(ParameterView.FromDictionary(new Dictionary<string, object?> {
+            var root = await renderer.RenderComponentAsync<ConversationHost>(ParameterView.FromDictionary(new Dictionary<string, object?> {
                 [nameof(ConversationHost.Capture)] = (Action<ConversationHost>)(h => host = h) }));
             host.Select(folder.Store.Closed().Single(a => a.Key == archive.Key));
             var flags = BindingFlags.Instance | BindingFlags.NonPublic;
             T Value<T>(string name) => (T)typeof(AgentHistoryConversation).GetField(name, flags)!.GetValue(host.Conversation)!;
+            string ScrollId() => System.Text.RegularExpressions.Regex.Match(root.ToHtmlString(), "data-scroll-id=\"([^\"]+)\"").Groups[1].Value;
             Assert.Equal(40, Value<IReadOnlyList<TuiEntry>>("_blocks").Count);
             Assert.Equal(1000, Value<ArchivedAgent>("_archive").Messages[0].Text.Length);
-            Assert.True(Value<bool>("_following"));
-            typeof(AgentHistoryConversation).GetField("_following", flags)!.SetValue(host.Conversation, false);
-            typeof(AgentHistoryConversation).GetField("_offset", flags)!.SetValue(host.Conversation, 12);
+            // Each archive has its own scroll state that sticks to the bottom, so selecting another
+            // agent starts at its latest output whatever the previous one was scrolled to.
+            var first = ScrollId();
+            Assert.EndsWith(archive.Key, first);
             host.Select(other);
-            Assert.True(Value<bool>("_following")); Assert.Equal(0, Value<int>("_offset"));
+            Assert.EndsWith(other.Key, ScrollId());
+            Assert.NotEqual(first, ScrollId());
             Assert.Equal(other.Messages.Count, Value<IReadOnlyList<TuiEntry>>("_blocks").Count);
         });
     }

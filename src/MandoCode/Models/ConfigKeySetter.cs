@@ -234,6 +234,15 @@ public static class ConfigKeySetter
                 }
                 return Fail("Error: Value must be 'true' or 'false'");
 
+            case "ollamastartup":
+                var startup = value.Trim().ToLowerInvariant();
+                if (startup is MandoCodeConfig.OllamaStartupAlways or MandoCodeConfig.OllamaStartupWhenNeeded or MandoCodeConfig.OllamaStartupAsk)
+                {
+                    config.OllamaStartup = startup;
+                    return new(true, $"✓ Connect to Ollama on startup: {config.DescribeOllamaStartup()}", ApplyScope.AppRestart);
+                }
+                return Fail("Error: ollamaStartup must be 'always', 'when-needed', or 'ask'");
+
             case "themecustomization":
             case "enablethemecustomization":
                 if (bool.TryParse(value, out var enableTheme))
@@ -309,6 +318,7 @@ public static class ConfigKeySetter
         agentNaming          {(config.UseAgentNames ? "names" : "numbers")}  (names = unique Desktop callsigns, default; numbers = Agent 1, Agent 2; new agents only)
         model                {config.GetEffectiveModelName()}
         endpoint             {config.OllamaEndpoint}
+        ollamaStartup        {config.OllamaStartup ?? "not chosen"}  (always / when-needed / ask — whether startup connects to Ollama)
         temperature          {config.Temperature}  (0.0-1.0)
         maxTokens            {config.MaxTokens}  (max response length, {MandoCodeConfig.MinMaxTokens}-{MandoCodeConfig.MaxMaxTokens})
         contextLength        {(config.ContextLength == 0 ? "Ollama default" : config.ContextLength.ToString())}{(config.ContextLengthSetByUser ? "" : " auto")}  (local window: auto, 0, or {MandoCodeConfig.MinContextLength}-{MandoCodeConfig.MaxContextLength}; auto resizes when you switch models)

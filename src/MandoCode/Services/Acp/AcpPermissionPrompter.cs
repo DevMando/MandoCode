@@ -80,7 +80,8 @@ public sealed class AcpPermissionPrompter
             using (_suppressKeys())
             {
                 var answer = _menu.RequestAsync(options, preview, previewTitle, cancelOnEscape: true,
-                    attention: "approval needed for an agent tool");
+                    attention: "approval needed for an agent tool",
+                    typingIndex: RejectIndex(request));
                 using var registration = cancellationToken.Register(_menu.Cancel);
                 choice = await answer;
             }
@@ -95,6 +96,14 @@ public sealed class AcpPermissionPrompter
             Decided(request, request.Options[index].Kind is PermissionOptionKinds.AllowOnce or PermissionOptionKinds.AllowAlways);
             return new RequestPermissionResponse { Outcome = new SelectedPermissionOutcome { OptionId = request.Options[index].OptionId } };
         }
+    }
+
+    // Where typing moves the cursor. Null when the agent offers no way to refuse.
+    private static int? RejectIndex(RequestPermissionRequest request)
+    {
+        for (var i = 0; i < request.Options.Count; i++)
+            if (request.Options[i].Kind is PermissionOptionKinds.RejectOnce) return i;
+        return null;
     }
 
     private void Decided(RequestPermissionRequest request, bool allowed)

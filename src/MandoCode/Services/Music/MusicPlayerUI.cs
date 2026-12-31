@@ -173,10 +173,21 @@ public static class MusicPlayerUI
         sb.AppendLine($"  {Border}\u2502  \u001b[38;2;255;80;0m\u26a0 Audio not available{new string(' ', innerWidth - 22)}{Border}\u2502{Rst}");
         foreach (var line in error.Split('\n'))
         {
-            var trimmed = line.Length > (innerWidth - 5) ? line[..(innerWidth - 8)] + "..." : line;
-            var pad = innerWidth - 3 - trimmed.Length;
-            if (pad < 0) pad = 0;
-            sb.AppendLine($"  {Border}\u2502  {DimClr}{trimmed}{new string(' ', pad)}{Border}\u2502{Rst}");
+            var remaining = line.TrimEnd('\r');
+            int width = innerWidth - 4;
+            do
+            {
+                int count = Math.Min(width, remaining.Length);
+                if (count < remaining.Length)
+                {
+                    int space = remaining.LastIndexOf(' ', count);
+                    if (space > 0) count = space;
+                    if (char.IsHighSurrogate(remaining[count - 1])) count--;
+                }
+                var segment = remaining[..count];
+                sb.AppendLine($"  {Border}\u2502  {DimClr}{segment.PadRight(innerWidth - 2)}{Border}\u2502{Rst}");
+                remaining = remaining[count..].TrimStart();
+            } while (remaining.Length > 0);
         }
         sb.AppendLine($"  {Border}\u2558{new string('\u2550', innerWidth)}\u255b{Rst}");
         sb.AppendLine();
