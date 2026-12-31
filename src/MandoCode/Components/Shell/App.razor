@@ -2170,10 +2170,11 @@ else if (_showWizardSelect)
             PickModel = PickModelFromPromptAsync,
             Text = (title, initial, validate, secret) => WizardPromptTextCoreAsync(title, "", validate, initial, secret)
         };
-        var choice = await WizardPromptSelectCoreAsync("Configuration Options:", new[]
-        {
-            "Run configuration wizard", "View current configuration", "Connect to Ollama on startup", "Agent naming", "Cancel"
-        }, silentChoice: "Cancel");
+        // The startup choice only matters to someone who also runs ACP agents; otherwise every agent needs Ollama.
+        var options = new List<string> { "Run configuration wizard", "View current configuration" };
+        if (Config.AcpAgents.Count > 0) options.Add("Connect to Ollama on startup");
+        options.AddRange(["Agent naming", "Cancel"]);
+        var choice = await WizardPromptSelectCoreAsync("Configuration Options:", options.ToArray(), silentChoice: "Cancel");
 
         switch (choice)
         {

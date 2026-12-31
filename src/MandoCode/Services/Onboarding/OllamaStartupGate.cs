@@ -12,12 +12,14 @@ public sealed class OllamaStartupGate
     private TaskCompletionSource<bool?>? _answer;
 
     /// <param name="mode">The saved <see cref="MandoCodeConfig.OllamaStartup"/> value.</param>
+    /// <param name="hasAcpAgents">Whether any ACP agent is configured. Without one, every agent needs Ollama,
+    /// so startup connects without asking unless "when needed" was set explicitly.</param>
     /// <param name="ask">Asks the user; null when the asking pane closed before an answer.</param>
     /// <returns>True to connect now; false to connect when needed; null if nobody answered.</returns>
-    public async Task<bool?> ResolveAsync(string? mode, Func<Task<bool?>> ask)
+    public async Task<bool?> ResolveAsync(string? mode, bool hasAcpAgents, Func<Task<bool?>> ask)
     {
-        if (mode == MandoCodeConfig.OllamaStartupAlways) return true;
         if (mode == MandoCodeConfig.OllamaStartupWhenNeeded) return false;
+        if (mode == MandoCodeConfig.OllamaStartupAlways || !hasAcpAgents) return true;
 
         while (true)
         {

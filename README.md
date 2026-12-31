@@ -422,7 +422,7 @@ Skills use the same enable/disable convention as Desktop (`SKILL.md` / `SKILL.md
 
 ### Connecting to Ollama on startup
 
-The first time it starts a native agent, MandoCode asks whether to connect to Ollama right away. Change the answer in `/config` → **Connect to Ollama on startup**, or with `/config set ollamaStartup <value>`:
+If you have configured an ACP agent, MandoCode asks the first time it starts a native agent whether to connect to Ollama right away. Without ACP agents every agent needs Ollama, so it connects at startup without asking. Change the answer in `/config` → **Connect to Ollama on startup**, or with `/config set ollamaStartup <value>`:
 
 | Value | Behavior |
 |-------|----------|

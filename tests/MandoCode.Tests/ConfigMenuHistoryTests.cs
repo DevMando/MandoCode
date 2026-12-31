@@ -1,3 +1,4 @@
+using MandoCode.Models;
 using System.Reflection;
 using MandoCode.Components;
 using MandoCode.Services;
@@ -57,7 +58,11 @@ public class ConfigMenuHistoryTests
         public Task<string> Choose(bool temporary) => (Task<string>)typeof(App).GetMethod("WizardPromptSelectCoreAsync", BindingFlags.Instance | BindingFlags.NonPublic)!
             .Invoke(this, new object?[] { "Configuration Options:", new[] { "View current configuration", "Cancel" }, temporary ? "Cancel" : null, false })!;
         public void Submit(string choice) => typeof(App).GetMethod("HandleWizardSelectSubmit", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(this, new object[] { choice });
-        protected override void OnInitialized() => typeof(App).GetField("_showPrompt", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(this, true);
+        protected override void OnInitialized()
+        {
+            typeof(App).GetField("_showPrompt", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(this, true);
+            typeof(App).GetProperty("Config", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(this, new MandoCodeConfig { AllowPersistence = false });
+        }
         protected override Task OnAfterRenderAsync(bool firstRender) => Task.CompletedTask;
         protected override void BuildRenderTree(RenderTreeBuilder builder) => builder.AddContent(0, Active ? Title ?? "menu" : "prompt");
     }
